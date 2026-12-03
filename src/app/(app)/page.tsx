@@ -1,0 +1,96 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { getClientsOverview } from "@/lib/data";
+import { fmtMoney, fmtX } from "@/lib/metrics";
+
+export default function OverviewPage() {
+  return (
+    <div className="space-y-6">
+      <div className="flex items-end justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">Clients</h1>
+          <p className="text-sm text-muted">Last 7 days vs the 7 days before</p>
+        </div>
+        <Link href="/clients/new" className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-black">
+          + New client
+        </Link>
+      </div>
+      <Suspense fallback={<div className="h-40 animate-pulse rounded-xl bg-surface" />}>
+        <ClientsTable />
+      </Suspense>
+    </div>
+  );
+}
+
+function delta(cur: number | null, prev: number | null) {
+  if (cur === null || prev === null || prev === 0) return null;
+  return (cur - prev) / prev;
+}
+
+function Delta({ value, lowerIsBetter = false }: { value: number | null; lowerIsBetter?: boolean }) {
+  if (value === null) return null;
+  const good = lowerIsBetter ? value < 0 : value > 0;
+  return (
+    <span className={`ml-1 text-xs ${good ? "text-good" : "text-bad"}`}>
+      {value > 0 ? "▲" : "▼"} {Math.abs(value * 100).toFixed(0)}%
+    </span>
+  );
+}
+
+async function ClientsTable() {
+  const clients = await getClientsOverview(7);
+  if (clients.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-border p-10 text-center text-muted">
+        No clients yet. <Link href="/clients/new" className="underline">Add your first client</Link>.
+      </div>
+    );
+  }
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border">
+      <table className="tabular w-full text-sm">
+        <thead className="bg-surface text-left text-xs uppercase text-muted">
+          <tr>
+            <th className="px-4 py-3">Client</th>
+            <th className="px-4 py-3">Accounts</th>
+            <th className="px-4 py-3 text-right">Spend</th>
+            <th className="px-4 py-3 text-right">CPA</th>
+            <th className="px-4 py-3 text-right">ROAS</th>
+            <th className="px-4 py-3 text-right">Target</th>
+          </tr>
+        </thead>
+        <tbody>
+          {clients.map((c) => (
+            <tr key={c.id} className="border-t border-border hover:bg-surface">
+              <td className="px-4 py-3">
+                <Link href={`/clients/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
+              </td>
+              <td className="px-4 py-3 text-muted">
+                {c.ad_accounts.length ? c.ad_accounts.map((a) => a.platform).join(", ") : "none linked"}
+              </td>
+              <td className="px-4 py-3 text-right">
+                {fmtMoney(c.current.spend, c.currency)}
+                <Delta value={delta(c.current.spend, c.previous.spend)} />
+              </td>
+              <td className="px-4 py-3 text-right">
+                {fmtMoney(c.current.cpa, c.currency)}
+                <Delta value={delta(c.current.cpa, c.previous.cpa)} lowerIsBetter />
+              </td>
+              <td className="px-4 py-3 text-right">
+                {fmtX(c.current.roas)}
+                <Delta value={delta(c.current.roas, c.previous.roas)} />
+              </td>
+              <td className="px-4 py-3 text-right text-muted">
+                {c.target?.target_cpa
+                  ? `CPA ${fmtMoney(Number(c.target.target_cpa), c.currency)}`
+                  : c.target?.target_roas
+                    ? `ROAS ${fmtX(Number(c.target.target_roas))}`
+                    : "–"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

@@ -1,0 +1,23 @@
+import Link from "next/link";
+import { Logo } from "@/components/Logo";
+import { signOutAction } from "@/app/actions";
+
+export default function AppLayout({ children }: LayoutProps<"/">) {
+  return (
+    <div className="flex flex-1 flex-col">
+      <header className="flex items-center justify-between border-b border-border px-6 py-3">
+        <Link href="/">
+          <Logo />
+        </Link>
+        <nav className="flex items-center gap-4 text-sm">
+          <Link href="/" className="text-muted hover:text-foreground">Clients</Link>
+          <Link href="/clients/new" className="text-muted hover:text-foreground">New client</Link>
+          <form action={signOutAction}>
+            <button className="text-muted hover:text-foreground">Sign out</button>
+          </form>
+        </nav>
+      </header>
+      <main className="mx-auto w-full max-w-6xl flex-1 p-6">{children}</main>
+    </div>
+  );
+}
