@@ -185,3 +185,13 @@ export function fmtMetric(v: number | null, format: MetricFormat, currency = "US
       return fmtNum(v);
   }
 }
+
+/** Built-in column presets, modeled on Meta Ads Manager's defaults. */
+export const BUILTIN_PRESETS: { id: string; name: string; columns: MetricKey[] }[] = [
+  { id: "builtin:performance", name: "Performance", columns: ["spend", "purchases", "cpa", "roas", "revenue", "ctr", "cpc", "cpm", "frequency"] },
+  { id: "builtin:ecommerce", name: "E-commerce funnel", columns: ["spend", "linkClicks", "landingPageViews", "lpvRate", "addToCart", "costPerAtc", "initiateCheckout", "purchases", "cvr", "cpa", "aov", "roas"] },
+  { id: "builtin:leads", name: "Leads", columns: ["spend", "leads", "cpl", "linkClicks", "ctr", "cpc", "landingPageViews", "costPerLpv", "cpm", "frequency"] },
+  { id: "builtin:engagement", name: "Engagement", columns: ["spend", "impressions", "linkClicks", "ctr", "ctrAll", "cpc", "landingPageViews", "lpvRate"] },
+  { id: "builtin:video", name: "Video & creative", columns: ["spend", "impressions", "videoViews", "hookRate", "thruplays", "holdRate", "ctr", "cpc", "cpa", "roas"] },
+  { id: "builtin:delivery", name: "Delivery", columns: ["spend", "impressions", "cpm", "frequency", "linkClicks", "cpc"] },
+];

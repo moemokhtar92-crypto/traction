@@ -1,35 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { emptyTotals, fmtMetric, kpis, METRICS, metricDef, type MetricKey, type Totals } from "@/lib/metrics";
+import { useMemo, useState } from "react";
+import { emptyTotals, fmtMetric, kpis, metricDef, type MetricKey, type Totals } from "@/lib/metrics";
 import type { TableRow } from "@/lib/data";
 import { allMetricCells, allMetricHeaders, downloadCsv, metricHeader, metricValue } from "@/lib/csv";
 import { ExportButton } from "@/components/ExportButton";
+import { ColumnControls, useColumnPresets } from "@/components/ColumnPresets";
 
 type SortKey = MetricKey | "name";
 
 const STATUS_ACTIVE = new Set(["ACTIVE"]);
-
-function load(key: string): MetricKey[] | null {
-  try {
-    const v = localStorage.getItem(key);
-    if (!v) return null;
-    const parsed = JSON.parse(v) as string[];
-    const valid = parsed.filter((k) => METRICS.some((m) => m.key === k)) as MetricKey[];
-    return valid.length ? valid : null;
-  } catch {
-    return null;
-  }
-}
-
-function save(key: string, cols: MetricKey[]) {
-  try {
-    localStorage.setItem(key, JSON.stringify(cols));
-  } catch {
-    // storage unavailable: columns just won't be remembered
-  }
-}
 
 export function EntityTable({
   rows,
@@ -52,42 +33,12 @@ export function EntityTable({
   showThumbs?: boolean;
   exportName: string;
 }) {
-  const [cols, setCols] = useState<MetricKey[]>(defaultCols);
+  const presets = useColumnPresets(storageKey, defaultCols);
+  const cols = presets.cols;
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "spend", dir: -1 });
   const [activeOnly, setActiveOnly] = useState(false);
   const [withSpendOnly, setWithSpendOnly] = useState(false);
   const [query, setQuery] = useState("");
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const pickerRef = useRef<HTMLDivElement>(null);
-
-  // Remembered column choice per table type (campaigns / ad sets / ads)
-  useEffect(() => {
-    const saved = load(storageKey);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring a saved preference after mount
-    if (saved) setCols(saved);
-  }, [storageKey]);
-
-  useEffect(() => {
-    if (!pickerOpen) return;
-    const close = (e: MouseEvent) => {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) setPickerOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [pickerOpen]);
-
-  function toggleCol(key: MetricKey) {
-    const next = cols.includes(key) ? cols.filter((c) => c !== key) : [...cols, key];
-    // keep catalog order so tables stay predictable
-    const ordered = METRICS.map((m) => m.key).filter((k) => next.includes(k));
-    setCols(ordered);
-    save(storageKey, ordered);
-  }
-
-  function resetCols() {
-    setCols(defaultCols);
-    save(storageKey, defaultCols);
-  }
 
   const prepared = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -132,7 +83,6 @@ export function EntityTable({
   }
 
   const arrow = (key: SortKey) => (sort.key === key ? (sort.dir === 1 ? " ↑" : " ↓") : "");
-  const groups = [...new Set(METRICS.map((m) => m.group))];
 
   return (
     <section className="rounded-xl border border-border">
@@ -158,33 +108,7 @@ export function EntityTable({
           <ExportButton onExport={exportView} label="Export view" />
           <ExportButton onExport={exportAll} label="All metrics" />
         </div>
-        <div className="relative" ref={pickerRef}>
-          <button
-            onClick={() => setPickerOpen((o) => !o)}
-            className="rounded-lg border border-border bg-surface-2 px-3 py-1 text-sm hover:bg-border"
-          >
-            Columns ({cols.length})
-          </button>
-          {pickerOpen && (
-            <div className="absolute right-0 z-20 mt-2 max-h-[420px] w-72 overflow-y-auto rounded-xl border border-border bg-surface-2 p-3 shadow-xl">
-              {groups.map((g) => (
-                <div key={g} className="mb-3">
-                  <div className="mb-1 text-xs uppercase tracking-wide text-muted">{g}</div>
-                  {METRICS.filter((m) => m.group === g).map((m) => (
-                    <label key={m.key} className="flex items-center gap-2 py-0.5 text-sm">
-                      <input type="checkbox" checked={cols.includes(m.key)} onChange={() => toggleCol(m.key)} className="accent-white" />
-                      {m.label}
-                      {m.hint && <span className="text-xs text-muted">({m.hint})</span>}
-                    </label>
-                  ))}
-                </div>
-              ))}
-              <button onClick={resetCols} className="text-xs text-muted underline">
-                Reset to default
-              </button>
-            </div>
-          )}
-        </div>
+        <ColumnControls state={presets} />
       </div>
 
       <div className="overflow-x-auto">
