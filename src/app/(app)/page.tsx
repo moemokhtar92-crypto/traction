@@ -2,22 +2,39 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getClientsOverview } from "@/lib/data";
 import { fmtMoney, fmtX } from "@/lib/metrics";
+import { resolveRange, type DateRange } from "@/lib/dateRange";
+import { DateRangePicker } from "@/components/DateRangePicker";
 
-export default function OverviewPage() {
+export default function OverviewPage({ searchParams }: PageProps<"/">) {
+  return (
+    <Suspense fallback={<div className="h-40 animate-pulse rounded-xl bg-surface" />}>
+      <Overview searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Overview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const range = resolveRange(await searchParams);
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Clients</h1>
-          <p className="text-sm text-muted">Last 7 days vs the 7 days before</p>
+          <p className="text-sm text-muted">
+            {range.since} to {range.until}, compared with the {range.days} days before
+          </p>
         </div>
-        <Link href="/clients/new" className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-black">
-          + New client
-        </Link>
+        <div className="flex items-center gap-3">
+          <DateRangePicker preset={range.preset} since={range.since} until={range.until} />
+          <Link href="/clients/import" className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-black">
+            Connect Meta account
+          </Link>
+          <Link href="/clients/new" className="rounded-lg border border-border px-3 py-2 text-sm">
+            + New client
+          </Link>
+        </div>
       </div>
-      <Suspense fallback={<div className="h-40 animate-pulse rounded-xl bg-surface" />}>
-        <ClientsTable />
-      </Suspense>
+      <ClientsTable range={range} />
     </div>
   );
 }
@@ -37,12 +54,13 @@ function Delta({ value, lowerIsBetter = false }: { value: number | null; lowerIs
   );
 }
 
-async function ClientsTable() {
-  const clients = await getClientsOverview(7);
+async function ClientsTable({ range }: { range: DateRange }) {
+  const clients = await getClientsOverview(range);
   if (clients.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border p-10 text-center text-muted">
-        No clients yet. <Link href="/clients/new" className="underline">Add your first client</Link>.
+        No clients yet. <Link href="/clients/import" className="underline">Connect a Meta ad account</Link> or{" "}
+        <Link href="/clients/new" className="underline">add a client manually</Link>.
       </div>
     );
   }
@@ -63,7 +81,7 @@ async function ClientsTable() {
           {clients.map((c) => (
             <tr key={c.id} className="border-t border-border hover:bg-surface">
               <td className="px-4 py-3">
-                <Link href={`/clients/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
+                <Link href={`/clients/${c.id}?range=${range.preset}${range.preset === "custom" ? `&from=${range.since}&to=${range.until}` : ""}`} className="font-medium hover:underline">{c.name}</Link>
               </td>
               <td className="px-4 py-3 text-muted">
                 {c.ad_accounts.length ? c.ad_accounts.map((a) => a.platform).join(", ") : "none linked"}

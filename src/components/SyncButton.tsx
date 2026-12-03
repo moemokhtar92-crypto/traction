@@ -3,7 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export function SyncButton({ accountId, label = "Sync now" }: { accountId: string; label?: string }) {
+export function SyncButton({
+  accountId,
+  label = "Sync now",
+  days,
+}: {
+  accountId: string;
+  label?: string;
+  days?: number;
+}) {
   const router = useRouter();
   const [state, setState] = useState<"idle" | "syncing" | "error">("idle");
   const [message, setMessage] = useState("");
@@ -11,7 +19,7 @@ export function SyncButton({ accountId, label = "Sync now" }: { accountId: strin
   async function run() {
     setState("syncing");
     setMessage("");
-    const res = await fetch(`/api/sync/${accountId}`, { method: "POST" });
+    const res = await fetch(`/api/sync/${accountId}${days ? `?days=${days}` : ""}`, { method: "POST" });
     const body = await res.json().catch(() => ({}));
     if (res.ok) {
       setState("idle");

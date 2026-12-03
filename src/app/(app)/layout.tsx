@@ -11,6 +11,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         </Link>
         <nav className="flex items-center gap-4 text-sm">
           <Link href="/" className="text-muted hover:text-foreground">Clients</Link>
+          <Link href="/clients/import" className="text-muted hover:text-foreground">Connect Meta</Link>
           <Link href="/clients/new" className="text-muted hover:text-foreground">New client</Link>
           <form action={signOutAction}>
             <button className="text-muted hover:text-foreground">Sign out</button>

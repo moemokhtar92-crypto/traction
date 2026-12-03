@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { syncAdAccount } from "@/lib/sync/syncAccount";
 
 const optNum = (v: FormDataEntryValue | null) => {
   const s = String(v ?? "").trim();
@@ -59,4 +60,60 @@ export async function signOutAction() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+interface MetaAccountInput {
+  external_id: string;
+  name: string;
+  currency: string | null;
+  timezone: string | null;
+}
+
+/** Creates a client from a Meta ad account (name + currency come from Meta), links it, and returns the ad account id. */
+async function importOne(acc: MetaAccountInput) {
+  const supabase = await createClient();
+  const { data: client, error } = await supabase
+    .from("clients")
+    .insert({ name: acc.name, currency: acc.currency || "USD" })
+    .select("id")
+    .single();
+  if (error || !client) throw new Error(error?.message ?? "Could not create client");
+  await supabase.from("kpi_targets").insert({ client_id: client.id });
+  const { data: account, error: linkError } = await supabase
+    .from("ad_accounts")
+    .insert({
+      client_id: client.id,
+      platform: "meta",
+      external_id: acc.external_id,
+      name: acc.name,
+      currency: acc.currency,
+      timezone: acc.timezone,
+    })
+    .select("id")
+    .single();
+  if (linkError || !account) throw new Error(linkError?.message ?? "Could not link account");
+  return { clientId: client.id as string, adAccountId: account.id as string };
+}
+
+const readAccount = (formData: FormData, i = ""): MetaAccountInput => ({
+  external_id: String(formData.get(`external_id${i}`)),
+  name: String(formData.get(`name${i}`) ?? ""),
+  currency: String(formData.get(`currency${i}`) ?? "") || null,
+  timezone: String(formData.get(`timezone${i}`) ?? "") || null,
+});
+
+/** One click: import a Meta ad account as a client and pull its last 30 days. */
+export async function importMetaAccountAction(formData: FormData) {
+  const { clientId, adAccountId } = await importOne(readAccount(formData, `_${formData.get("row")}`));
+  await syncAdAccount(adAccountId);
+  revalidatePath("/");
+  redirect(`/clients/${clientId}?range=30d`);
+}
+
+/** Imports every selected account at once. Data loads on "Sync now" or the nightly sync. */
+export async function importManyMetaAccountsAction(formData: FormData) {
+  const picked = formData.getAll("pick").map(String);
+  for (const i of picked) await importOne(readAccount(formData, `_${i}`));
+  revalidatePath("/");
+  redirect("/");
 }

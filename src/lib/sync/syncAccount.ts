@@ -50,8 +50,9 @@ async function upsertChunks(table: string, rows: Record<string, unknown>[], onCo
  * Pulls structure + daily insights for one ad account into the database.
  * First sync takes the last 30 days; later syncs refresh the last 3 days
  * (platforms keep revising recent numbers as conversions attribute).
+ * Pass backfillDays to pull a longer history on demand.
  */
-export async function syncAdAccount(adAccountId: string) {
+export async function syncAdAccount(adAccountId: string, backfillDays?: number) {
   const admin = createAdminClient();
   const { data: account, error } = await admin
     .from("ad_accounts")
@@ -133,7 +134,7 @@ export async function syncAdAccount(adAccountId: string) {
 
     const until = new Date();
     const since = new Date();
-    since.setDate(since.getDate() - (account.last_synced_at ? 3 : 30));
+    since.setDate(since.getDate() - (backfillDays ?? (account.last_synced_at ? 3 : 30)));
     const insights = await adapter.getDailyInsights(token, ext, isoDate(since), isoDate(until));
     rows += await upsertChunks(
       "daily_insights",

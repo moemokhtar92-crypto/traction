@@ -5,20 +5,39 @@ import { getClientDashboard } from "@/lib/data";
 import { fmtMoney, fmtNum, fmtPct, fmtX } from "@/lib/metrics";
 import { KpiCard } from "@/components/KpiCard";
 import { SyncButton } from "@/components/SyncButton";
+import { DateRangePicker } from "@/components/DateRangePicker";
+import { resolveRange } from "@/lib/dateRange";
 
-export default function ClientPage({ params }: PageProps<"/clients/[id]">) {
+export default function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
   return (
     <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-surface" />}>
-      <ClientDashboard params={params} />
+      <ClientDashboard params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function ClientDashboard({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const data = await getClientDashboard(id, 7);
+function change(cur: number | null, prev: number | null, lowerIsBetter = false) {
+  if (cur === null || prev === null || prev === 0) return { text: undefined, tone: "neutral" as const };
+  const d = (cur - prev) / prev;
+  const good = lowerIsBetter ? d < 0 : d > 0;
+  return {
+    text: `${d > 0 ? "▲" : "▼"} ${Math.abs(d * 100).toFixed(0)}% vs previous`,
+    tone: (good ? "good" : "bad") as "good" | "bad",
+  };
+}
+
+async function ClientDashboard({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const range = resolveRange(sp);
+  const data = await getClientDashboard(id, range);
   if (!data) notFound();
-  const { client, target, totals, daily, campaignTable } = data;
+  const { client, target, totals, previous, daily, campaignTable } = data;
   const cur = client.currency as string;
 
   const cpaTarget = target?.target_cpa ? Number(target.target_cpa) : null;
@@ -35,11 +54,16 @@ async function ClientDashboard({ params }: { params: Promise<{ id: string }> }) 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">{client.name}</h1>
-          <p className="text-sm text-muted">{client.industry ?? "Client"} · last 7 days</p>
+          <p className="text-sm text-muted">
+            {client.industry ?? "Client"} · {range.since} to {range.until}
+          </p>
         </div>
-        <Link href={`/clients/${client.id}/accounts`} className="text-sm text-muted underline">
-          Manage ad accounts
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <DateRangePicker preset={range.preset} since={range.since} until={range.until} />
+          <Link href={`/clients/${client.id}/accounts`} className="text-sm text-muted underline">
+            Manage ad accounts
+          </Link>
+        </div>
       </div>
 
       <section className="flex flex-wrap gap-3">
@@ -57,25 +81,26 @@ async function ClientDashboard({ params }: { params: Promise<{ id: string }> }) 
               </div>
             </div>
             <SyncButton accountId={a.id} />
+            <SyncButton accountId={a.id} days={90} label="Pull 90 days" />
           </div>
         ))}
       </section>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        <KpiCard label="Spend" value={fmtMoney(totals.spend, cur)} hint={target?.monthly_budget ? `Monthly budget ${fmtMoney(Number(target.monthly_budget), cur)}` : undefined} />
-        <KpiCard label="Purchases" value={fmtNum(totals.purchases)} />
+        <KpiCard label="Spend" value={fmtMoney(totals.spend, cur)} hint={target?.monthly_budget ? `Monthly budget ${fmtMoney(Number(target.monthly_budget), cur)}` : change(totals.spend, previous.spend).text} />
+        <KpiCard label="Purchases" value={fmtNum(totals.purchases)} hint={change(totals.purchases, previous.purchases).text} tone={change(totals.purchases, previous.purchases).tone} />
         <KpiCard label="CPA" value={fmtMoney(totals.cpa, cur)} hint={cpaTarget ? `Target ${fmtMoney(cpaTarget, cur)}` : undefined} tone={cpaTone} />
         <KpiCard label="ROAS" value={fmtX(totals.roas)} hint={roasTarget ? `Target ${fmtX(roasTarget)}` : undefined} tone={roasTone} />
-        <KpiCard label="CTR" value={fmtPct(totals.ctr)} />
-        <KpiCard label="CPM" value={fmtMoney(totals.cpm, cur)} />
+        <KpiCard label="CTR" value={fmtPct(totals.ctr)} hint={change(totals.ctr, previous.ctr).text} tone={change(totals.ctr, previous.ctr).tone} />
+        <KpiCard label="CPM" value={fmtMoney(totals.cpm, cur)} hint={change(totals.cpm, previous.cpm, true).text} tone={change(totals.cpm, previous.cpm, true).tone} />
       </section>
 
       <section className="rounded-xl border border-border bg-surface p-4">
         <div className="mb-3 text-sm font-medium">Daily spend</div>
         {daily.length === 0 ? (
-          <div className="text-sm text-muted">No data yet. Hit Sync now.</div>
+          <div className="text-sm text-muted">No spend in this range. Try a longer range, or Pull 90 days to load older history.</div>
         ) : (
-          <div className="flex h-32 items-end gap-2">
+          <div className="flex h-32 items-end gap-1">
             {daily.map((d) => (
               <div key={d.date} className="flex flex-1 flex-col items-center gap-1" title={`${d.date}: ${fmtMoney(d.spend, cur)}`}>
                 <div className="w-full rounded-t bg-accent/80" style={{ height: `${(d.spend / maxSpend) * 100}%` }} />
