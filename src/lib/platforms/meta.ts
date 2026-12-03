@@ -1,5 +1,7 @@
 import type {
+  BreakdownKind,
   EntityLevel,
+  NormalizedBreakdownRow,
   NormalizedAd,
   NormalizedAdset,
   NormalizedCampaign,
@@ -83,6 +85,8 @@ function pickAction(list: ActionStat[] | undefined, types: string[]): number {
 const PURCHASE = ["omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase"];
 const LEAD = ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead"];
 const ATC = ["omni_add_to_cart", "add_to_cart", "offsite_conversion.fb_pixel_add_to_cart"];
+const CHECKOUT = ["omni_initiated_checkout", "initiate_checkout", "offsite_conversion.fb_pixel_initiate_checkout"];
+const LPV = ["landing_page_view", "omni_landing_page_view"];
 
 const INSIGHT_FIELDS = [
   "date_start",
@@ -98,7 +102,25 @@ const INSIGHT_FIELDS = [
   "inline_link_clicks",
   "actions",
   "action_values",
+  "video_thruplay_watched_actions",
 ].join(",");
+
+const BREAKDOWN_FIELDS = [
+  "date_start",
+  "campaign_id",
+  "spend",
+  "impressions",
+  "clicks",
+  "inline_link_clicks",
+  "actions",
+  "action_values",
+].join(",");
+
+const BREAKDOWNS: { kind: BreakdownKind; breakdowns: string; d1: string; d2?: string }[] = [
+  { kind: "age_gender", breakdowns: "age,gender", d1: "age", d2: "gender" },
+  { kind: "placement", breakdowns: "publisher_platform,platform_position", d1: "publisher_platform", d2: "platform_position" },
+  { kind: "country", breakdowns: "country", d1: "country" },
+];
 
 export const metaAdapter: PlatformAdapter = {
   platform: "meta",
@@ -158,7 +180,9 @@ export const metaAdapter: PlatformAdapter = {
 
   async getAds(token, accountId) {
     const rows = await graphGetAll<Json>(`${actPrefix(accountId)}/ads`, token, {
-      fields: "id,name,campaign_id,adset_id,effective_status,creative{id,name,thumbnail_url,body,title}",
+      // Larger thumbnails than the 64px default, plus a shareable preview link
+      fields:
+        "id,name,campaign_id,adset_id,effective_status,preview_shareable_link,creative.thumbnail_width(320).thumbnail_height(320){id,name,thumbnail_url,image_url,body,title,object_type,video_id}",
     });
     return rows.map((r): NormalizedAd => {
       const creative = (r.creative as Json | undefined) ?? null;
@@ -169,7 +193,8 @@ export const metaAdapter: PlatformAdapter = {
         name: String(r.name ?? ""),
         status: (r.effective_status as string) ?? null,
         creative,
-        thumbnailUrl: (creative?.thumbnail_url as string) ?? null,
+        thumbnailUrl: (creative?.thumbnail_url as string) ?? (creative?.image_url as string) ?? null,
+        previewUrl: (r.preview_shareable_link as string) ?? null,
         raw: r,
       };
     });
@@ -198,6 +223,7 @@ export const metaAdapter: PlatformAdapter = {
           entityExternalId:
             level === "account" ? actPrefix(String(r.account_id)) : String(r[idField]),
           campaignExternalId: (r.campaign_id as string) ?? null,
+          adsetExternalId: (r.adset_id as string) ?? null,
           date: String(r.date_start),
           spend: Number(r.spend ?? 0),
           impressions: Number(r.impressions ?? 0),
@@ -209,8 +235,43 @@ export const metaAdapter: PlatformAdapter = {
           purchaseValue: pickAction(values, PURCHASE),
           leads: pickAction(actions, LEAD),
           addToCart: pickAction(actions, ATC),
+          initiateCheckout: pickAction(actions, CHECKOUT),
+          landingPageViews: pickAction(actions, LPV),
           videoViews: pickAction(actions, ["video_view"]),
+          thruplays: pickAction(r.video_thruplay_watched_actions as ActionStat[] | undefined, ["video_view"]),
           rawActions: { actions: actions ?? [], action_values: values ?? [] },
+        });
+      }
+    }
+    return out;
+  },
+
+  async getBreakdowns(token, accountId, since, until) {
+    const out: NormalizedBreakdownRow[] = [];
+    for (const b of BREAKDOWNS) {
+      const rows = await graphGetAll<Json>(`${actPrefix(accountId)}/insights`, token, {
+        level: "campaign",
+        breakdowns: b.breakdowns,
+        fields: BREAKDOWN_FIELDS,
+        time_increment: "1",
+        time_range: JSON.stringify({ since, until }),
+      });
+      for (const r of rows) {
+        const actions = r.actions as ActionStat[] | undefined;
+        const values = r.action_values as ActionStat[] | undefined;
+        out.push({
+          kind: b.kind,
+          campaignExternalId: String(r.campaign_id),
+          dim1: String(r[b.d1] ?? "unknown"),
+          dim2: b.d2 ? String(r[b.d2] ?? "unknown") : "",
+          date: String(r.date_start),
+          spend: Number(r.spend ?? 0),
+          impressions: Number(r.impressions ?? 0),
+          clicks: Number(r.clicks ?? 0),
+          linkClicks: Number(r.inline_link_clicks ?? 0),
+          purchases: pickAction(actions, PURCHASE),
+          purchaseValue: pickAction(values, PURCHASE),
+          leads: pickAction(actions, LEAD),
         });
       }
     }

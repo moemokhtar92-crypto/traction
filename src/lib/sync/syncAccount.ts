@@ -126,6 +126,7 @@ export async function syncAdAccount(adAccountId: string, backfillDays?: number) 
         status: a.status,
         creative: a.creative,
         thumbnail_url: a.thumbnailUrl,
+        preview_url: a.previewUrl,
         raw: a.raw,
         synced_at: now,
       })),
@@ -143,6 +144,7 @@ export async function syncAdAccount(adAccountId: string, backfillDays?: number) 
         level: r.level,
         entity_external_id: r.entityExternalId,
         campaign_external_id: r.campaignExternalId,
+        adset_external_id: r.adsetExternalId,
         date: r.date,
         spend: r.spend,
         impressions: r.impressions,
@@ -154,12 +156,39 @@ export async function syncAdAccount(adAccountId: string, backfillDays?: number) 
         purchase_value: r.purchaseValue,
         leads: r.leads,
         add_to_cart: r.addToCart,
+        initiate_checkout: r.initiateCheckout,
+        landing_page_views: r.landingPageViews,
         video_views: r.videoViews,
+        thruplays: r.thruplays,
         raw_actions: r.rawActions,
         synced_at: now,
       })),
       "ad_account_id,level,entity_external_id,date",
     );
+
+    if (adapter.getBreakdowns) {
+      const breakdowns = await adapter.getBreakdowns(token, ext, isoDate(since), isoDate(until));
+      rows += await upsertChunks(
+        "insight_breakdowns",
+        breakdowns.map((b) => ({
+          ...base,
+          kind: b.kind,
+          campaign_external_id: b.campaignExternalId,
+          dim1: b.dim1,
+          dim2: b.dim2,
+          date: b.date,
+          spend: b.spend,
+          impressions: b.impressions,
+          clicks: b.clicks,
+          link_clicks: b.linkClicks,
+          purchases: b.purchases,
+          purchase_value: b.purchaseValue,
+          leads: b.leads,
+          synced_at: now,
+        })),
+        "ad_account_id,kind,campaign_external_id,dim1,dim2,date",
+      );
+    }
 
     await admin.from("ad_accounts").update({ last_synced_at: now }).eq("id", account.id);
     await admin

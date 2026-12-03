@@ -44,6 +44,7 @@ export interface NormalizedAd {
   status: string | null;
   creative: unknown;
   thumbnailUrl: string | null;
+  previewUrl: string | null;
   raw: unknown;
 }
 
@@ -51,6 +52,7 @@ export interface NormalizedInsightRow {
   level: EntityLevel;
   entityExternalId: string;
   campaignExternalId: string | null;
+  adsetExternalId: string | null;
   date: string; // YYYY-MM-DD
   spend: number;
   impressions: number;
@@ -62,8 +64,28 @@ export interface NormalizedInsightRow {
   purchaseValue: number;
   leads: number;
   addToCart: number | null;
+  initiateCheckout: number;
+  landingPageViews: number;
   videoViews: number | null;
+  thruplays: number;
   rawActions: unknown;
+}
+
+export type BreakdownKind = "age_gender" | "placement" | "country";
+
+export interface NormalizedBreakdownRow {
+  kind: BreakdownKind;
+  campaignExternalId: string;
+  dim1: string;
+  dim2: string;
+  date: string;
+  spend: number;
+  impressions: number;
+  clicks: number;
+  linkClicks: number;
+  purchases: number;
+  purchaseValue: number;
+  leads: number;
 }
 
 export interface PlatformAdapter {
@@ -78,4 +100,10 @@ export interface PlatformAdapter {
     since: string,
     until: string,
   ): Promise<NormalizedInsightRow[]>;
+  getBreakdowns?(
+    token: string,
+    accountId: string,
+    since: string,
+    until: string,
+  ): Promise<NormalizedBreakdownRow[]>;
 }
