@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getClientsOverview } from "@/lib/data";
+import { createClient } from "@/lib/supabase/server";
 import { fmtMoney, fmtX } from "@/lib/metrics";
 import type { DateRange } from "@/lib/dateRange";
 import { getRange } from "@/lib/rangeServer";
@@ -18,7 +19,8 @@ export default function OverviewPage({ searchParams }: PageProps<"/">) {
 
 async function Overview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection(); // per-request page: dates and session are read live
-  const range = await getRange(await searchParams);
+  const sp = await searchParams;
+  const range = await getRange(sp);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -38,7 +40,11 @@ async function Overview({ searchParams }: { searchParams: Promise<Record<string,
           </Link>
         </div>
       </div>
+      {sp.deleted && (
+        <div className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-good">Client and all its data deleted.</div>
+      )}
       <ClientsTable range={range} />
+      <ArchivedClients />
     </div>
   );
 }
@@ -136,5 +142,25 @@ async function ClientsTable({ range }: { range: DateRange }) {
       </table>
     </div>
     </div>
+  );
+}
+
+async function ArchivedClients() {
+  const supabase = await createClient();
+  const { data } = await supabase.from("clients").select("id, name").eq("status", "archived").order("name");
+  if (!data?.length) return null;
+  return (
+    <details className="rounded-xl border border-border px-4 py-3 text-sm">
+      <summary className="cursor-pointer text-muted">Archived clients ({data.length})</summary>
+      <ul className="mt-2 space-y-1">
+        {data.map((c) => (
+          <li key={c.id}>
+            <Link href={`/clients/${c.id}/settings`} className="hover:underline">
+              {c.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

@@ -117,3 +117,75 @@ export async function importManyMetaAccountsAction(formData: FormData) {
   revalidatePath("/");
   redirect("/");
 }
+
+/** Edit a client's details and KPI targets. */
+export async function updateClientAction(formData: FormData) {
+  const supabase = await createClient();
+  const id = String(formData.get("client_id"));
+  const { error } = await supabase
+    .from("clients")
+    .update({
+      name: String(formData.get("name") ?? "").trim(),
+      industry: String(formData.get("industry") ?? "").trim() || null,
+      website: String(formData.get("website") ?? "").trim() || null,
+      currency: String(formData.get("currency") ?? "USD"),
+    })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  await supabase.from("kpi_targets").upsert({
+    client_id: id,
+    primary_metric: String(formData.get("primary_metric") ?? "cpa"),
+    target_cpa: optNum(formData.get("target_cpa")),
+    target_roas: optNum(formData.get("target_roas")),
+    target_cpl: optNum(formData.get("target_cpl")),
+    monthly_budget: optNum(formData.get("monthly_budget")),
+    updated_at: new Date().toISOString(),
+  });
+  revalidatePath("/", "layout");
+  redirect(`/clients/${id}/settings?saved=1`);
+}
+
+/** Hide a client from the overview without losing any data (or bring it back). */
+export async function setClientArchivedAction(formData: FormData) {
+  const supabase = await createClient();
+  const id = String(formData.get("client_id"));
+  const archived = formData.get("archived") === "1";
+  const { error } = await supabase.from("clients").update({ status: archived ? "archived" : "active" }).eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+  redirect(archived ? "/" : `/clients/${id}`);
+}
+
+/**
+ * Disconnect one ad account from Traction. Removes its synced campaigns, ads and
+ * insights from Traction only; nothing changes in the ad account on Meta.
+ */
+export async function unlinkAdAccountAction(formData: FormData) {
+  const supabase = await createClient();
+  const clientId = String(formData.get("client_id"));
+  const { error } = await supabase
+    .from("ad_accounts")
+    .delete()
+    .eq("id", String(formData.get("ad_account_id")))
+    .eq("client_id", clientId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+  redirect(`/clients/${clientId}/settings?unlinked=1`);
+}
+
+/**
+ * Permanently delete a client and everything Traction stored for it. Requires
+ * typing the client's name. Nothing changes on Meta.
+ */
+export async function deleteClientAction(formData: FormData) {
+  const supabase = await createClient();
+  const id = String(formData.get("client_id"));
+  const typed = String(formData.get("confirm_name") ?? "").trim();
+  const { data: client } = await supabase.from("clients").select("name").eq("id", id).maybeSingle();
+  if (!client) redirect("/");
+  if (typed !== client.name.trim()) redirect(`/clients/${id}/settings?confirm=mismatch`);
+  const { error } = await supabase.from("clients").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+  redirect("/?deleted=1");
+}

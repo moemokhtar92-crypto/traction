@@ -10,7 +10,11 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const admin = createAdminClient();
-  const { data: accounts } = await admin.from("ad_accounts").select("id, name");
+  // Archived clients keep their data but are not synced
+  const { data: accounts } = await admin
+    .from("ad_accounts")
+    .select("id, name, clients!inner(status)")
+    .neq("clients.status", "archived");
   const results = [];
   for (const a of accounts ?? []) {
     results.push({ account: a.name, ...(await syncAdAccount(a.id)) });

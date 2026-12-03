@@ -66,8 +66,8 @@ async function ClientReport({
         target={target}
         table={{ entityLabel: "Campaigns", hrefPrefix: `/clients/${client.id}/campaigns/`, storageKey: "cols:campaigns" }}
         headerExtra={
-          <Link href={`/clients/${client.id}/accounts`} className="text-sm text-muted underline">
-            Manage ad accounts
+          <Link href={`/clients/${client.id}/settings`} className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-surface">
+            ⚙ Settings
           </Link>
         }
       />
