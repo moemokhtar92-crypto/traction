@@ -19,17 +19,25 @@ export function DateRangePicker({
   const [to, setTo] = useState(until);
   const [custom, setCustom] = useState(preset === "custom");
 
+  // Remember the choice for a year so the next visit opens on the same range
+  function remember(qs: string) {
+    document.cookie = `tr_range=${encodeURIComponent(qs)}; path=/; max-age=31536000; samesite=lax`;
+  }
+
   function choose(id: PresetId) {
     if (id === "custom") {
       setCustom(true);
       return;
     }
     setCustom(false);
+    remember(`range=${id}`);
     router.push(`${pathname}?range=${id}`);
   }
 
   function applyCustom() {
-    router.push(`${pathname}?range=custom&from=${from}&to=${to}`);
+    const qs = `range=custom&from=${from}&to=${to}`;
+    remember(qs);
+    router.push(`${pathname}?${qs}`);
   }
 
   const input = "rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-sm [color-scheme:dark]";

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getClient, getReport } from "@/lib/data";
-import { resolveRange } from "@/lib/dateRange";
+import { getRange } from "@/lib/rangeServer";
 import { ReportView, rangeQuery } from "@/components/ReportView";
 
 export default function AdsetPage({ params, searchParams }: PageProps<"/clients/[id]/adsets/[adsetId]">) {
@@ -20,7 +20,7 @@ async function AdsetReport({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ id, adsetId }, sp] = await Promise.all([params, searchParams]);
-  const range = resolveRange(sp);
+  const range = await getRange(sp);
   const ctx = await getClient(id);
   if (!ctx) notFound();
   const { client, target, accountIds } = ctx;

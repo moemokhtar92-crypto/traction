@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getClient, getReport } from "@/lib/data";
-import { resolveRange } from "@/lib/dateRange";
+import { getRange } from "@/lib/rangeServer";
 import { SyncButton } from "@/components/SyncButton";
 import { ReportView } from "@/components/ReportView";
 
@@ -22,7 +22,7 @@ async function ClientReport({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const range = resolveRange(sp);
+  const range = await getRange(sp);
   const ctx = await getClient(id);
   if (!ctx) notFound();
   const { client, target, accountIds } = ctx;

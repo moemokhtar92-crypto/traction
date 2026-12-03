@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { emptyTotals, fmtMetric, kpis, metricDef, type MetricKey, type Totals } from "@/lib/metrics";
 import type { SeriesPoint } from "@/lib/data";
+import { allMetricCells, allMetricHeaders, downloadCsv } from "@/lib/csv";
+import { ExportButton } from "@/components/ExportButton";
 
 const CHART_METRICS: MetricKey[] = [
   "spend",
@@ -50,11 +52,13 @@ export function TrendChart({
   previousSeries,
   currency,
   defaultMetric = "spend",
+  exportName,
 }: {
   series: SeriesPoint[];
   previousSeries: SeriesPoint[];
   currency: string;
   defaultMetric?: MetricKey;
+  exportName: string;
 }) {
   const [metric, setMetric] = useState<MetricKey>(defaultMetric);
   const [grain, setGrain] = useState<Grain>(series.length > 45 ? "week" : "day");
@@ -99,6 +103,18 @@ export function TrendChart({
   const h = hover !== null ? current[hover] : null;
   const hp = hover !== null ? prev[hover] : null;
 
+  /** Every metric per day (or week), current period then previous, so the file works as a full time series. */
+  function exportSeries() {
+    const headers = ["Period", grain === "day" ? "Date" : "Week starting", ...allMetricHeaders(currency)];
+    const rows = [
+      ...bucket(series, grain).map((b) => ["Current", b.label.replace("Week of ", ""), ...allMetricCells(b.totals)]),
+      ...(compare
+        ? bucket(previousSeries, grain).map((b) => ["Previous", b.label.replace("Week of ", ""), ...allMetricCells(b.totals)])
+        : []),
+    ];
+    downloadCsv(`${exportName} - ${grain === "day" ? "daily" : "weekly"} trend`, headers, rows);
+  }
+
   const sel = "rounded-lg border border-border bg-surface-2 px-2 py-1 text-sm";
 
   return (
@@ -126,6 +142,7 @@ export function TrendChart({
           <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} className="accent-white" />
           Compare previous period
         </label>
+        <ExportButton onExport={exportSeries} />
         <div className="ml-auto text-right">
           <div className="tabular text-lg font-semibold">{fmtMetric(sumCurrent, def.format, currency)}</div>
           {delta !== null && (

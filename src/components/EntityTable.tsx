@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { emptyTotals, fmtMetric, kpis, METRICS, metricDef, type MetricKey, type Totals } from "@/lib/metrics";
 import type { TableRow } from "@/lib/data";
+import { allMetricCells, allMetricHeaders, downloadCsv, metricHeader, metricValue } from "@/lib/csv";
+import { ExportButton } from "@/components/ExportButton";
 
 type SortKey = MetricKey | "name";
 
@@ -38,6 +40,7 @@ export function EntityTable({
   hrefQuery = "",
   storageKey,
   showThumbs = false,
+  exportName,
 }: {
   rows: TableRow[];
   currency: string;
@@ -47,6 +50,7 @@ export function EntityTable({
   hrefQuery?: string;
   storageKey: string;
   showThumbs?: boolean;
+  exportName: string;
 }) {
   const [cols, setCols] = useState<MetricKey[]>(defaultCols);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "spend", dir: -1 });
@@ -114,6 +118,19 @@ export function EntityTable({
     setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "name" ? 1 : -1 }));
   }
 
+  function exportView() {
+    const headers = ["Name", "ID", "Status", `Daily budget (${currency})`, ...cols.map((c) => metricHeader(metricDef(c), currency))];
+    const body = prepared.map(({ row, k }) => [row.name, row.id, row.status, row.dailyBudget, ...cols.map((c) => metricValue(k, c))]);
+    body.push(["Total", "", "", "", ...cols.map((c) => metricValue(total, c))]);
+    downloadCsv(`${exportName} - ${entityLabel}`, headers, body);
+  }
+
+  function exportAll() {
+    const headers = ["Name", "ID", "Status", `Daily budget (${currency})`, ...allMetricHeaders(currency), "Preview link"];
+    const body = prepared.map(({ row }) => [row.name, row.id, row.status, row.dailyBudget, ...allMetricCells(row.totals), row.previewUrl]);
+    downloadCsv(`${exportName} - ${entityLabel} (all metrics)`, headers, body);
+  }
+
   const arrow = (key: SortKey) => (sort.key === key ? (sort.dir === 1 ? " ↑" : " ↓") : "");
   const groups = [...new Set(METRICS.map((m) => m.group))];
 
@@ -137,7 +154,11 @@ export function EntityTable({
           <input type="checkbox" checked={withSpendOnly} onChange={(e) => setWithSpendOnly(e.target.checked)} className="accent-white" />
           With spend
         </label>
-        <div className="relative ml-auto" ref={pickerRef}>
+        <div className="ml-auto flex items-center gap-2">
+          <ExportButton onExport={exportView} label="Export view" />
+          <ExportButton onExport={exportAll} label="All metrics" />
+        </div>
+        <div className="relative" ref={pickerRef}>
           <button
             onClick={() => setPickerOpen((o) => !o)}
             className="rounded-lg border border-border bg-surface-2 px-3 py-1 text-sm hover:bg-border"

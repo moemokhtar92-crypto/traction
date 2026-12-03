@@ -2,8 +2,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getClientsOverview } from "@/lib/data";
 import { fmtMoney, fmtX } from "@/lib/metrics";
-import { resolveRange, type DateRange } from "@/lib/dateRange";
+import type { DateRange } from "@/lib/dateRange";
+import { getRange } from "@/lib/rangeServer";
 import { DateRangePicker } from "@/components/DateRangePicker";
+import { OverviewExport } from "@/components/OverviewExport";
 
 export default function OverviewPage({ searchParams }: PageProps<"/">) {
   return (
@@ -14,7 +16,7 @@ export default function OverviewPage({ searchParams }: PageProps<"/">) {
 }
 
 async function Overview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const range = resolveRange(await searchParams);
+  const range = await getRange(await searchParams);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -64,7 +66,28 @@ async function ClientsTable({ range }: { range: DateRange }) {
       </div>
     );
   }
+  const pct = (cur: number | null, prev: number | null) =>
+    cur === null || prev === null || prev === 0 ? null : ((cur - prev) / prev) * 100;
+  const headers = [
+    "Client", "Currency", "Platforms", "Spend", "Spend prev", "Spend change (%)", "Purchases", "Revenue",
+    "CPA", "CPA prev", "CPA change (%)", "ROAS", "ROAS prev", "Leads", "CPL", "CTR link (%)", "CPM",
+    "Target CPA", "Target ROAS", "Target CPL",
+  ];
+  const csvRows = clients.map((c) => [
+    c.name, c.currency, c.ad_accounts.map((a) => a.platform).join(" "),
+    c.current.spend, c.previous.spend, pct(c.current.spend, c.previous.spend),
+    c.current.purchases, c.current.revenue,
+    c.current.cpa, c.previous.cpa, pct(c.current.cpa, c.previous.cpa),
+    c.current.roas, c.previous.roas, c.current.leads, c.current.cpl,
+    c.current.ctr === null ? null : c.current.ctr * 100, c.current.cpm,
+    c.target?.target_cpa ?? null, c.target?.target_roas ?? null, c.target?.target_cpl ?? null,
+  ]);
+
   return (
+    <div className="space-y-2">
+    <div className="flex justify-end">
+      <OverviewExport filename={`Clients overview ${range.since} to ${range.until}`} headers={headers} rows={csvRows} />
+    </div>
     <div className="overflow-x-auto rounded-xl border border-border">
       <table className="tabular w-full text-sm">
         <thead className="bg-surface text-left text-xs uppercase text-muted">
@@ -109,6 +132,7 @@ async function ClientsTable({ range }: { range: DateRange }) {
           ))}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

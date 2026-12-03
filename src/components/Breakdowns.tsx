@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { emptyTotals, fmtMetric, kpis, type Totals } from "@/lib/metrics";
 import type { BreakdownSet } from "@/lib/data";
+import { allMetricCells, allMetricHeaders, downloadCsv } from "@/lib/csv";
+import { ExportButton } from "@/components/ExportButton";
 
 type Tab = "age" | "gender" | "age_gender" | "placement" | "platform" | "country";
 
@@ -41,10 +43,12 @@ export function Breakdowns({
   sets,
   currency,
   goal,
+  exportName,
 }: {
   sets: BreakdownSet[];
   currency: string;
   goal: "purchases" | "leads";
+  exportName: string;
 }) {
   const [tab, setTab] = useState<Tab>("age");
   const get = (k: BreakdownSet["kind"]) => sets.find((s) => s.kind === k)?.rows ?? [];
@@ -72,6 +76,13 @@ export function Breakdowns({
   );
   const totalSpend = rows.reduce((s, r) => s + r.totals.spend, 0);
   const hasData = sets.some((s) => s.rows.length > 0);
+  const tabLabel = TABS.find((t) => t.id === tab)!.label;
+
+  function exportTab() {
+    const headers = [tabLabel, "Share of spend (%)", ...allMetricHeaders(currency)];
+    const body = sorted.map((r) => [r.label, totalSpend > 0 ? (r.totals.spend / totalSpend) * 100 : null, ...allMetricCells(r.totals)]);
+    downloadCsv(`${exportName} - breakdown by ${tabLabel}`, headers, body);
+  }
 
   return (
     <section className="rounded-xl border border-border">
@@ -86,6 +97,11 @@ export function Breakdowns({
             {t.label}
           </button>
         ))}
+        {hasData && (
+          <div className="ml-auto">
+            <ExportButton onExport={exportTab} />
+          </div>
+        )}
       </div>
       {!hasData ? (
         <div className="px-4 py-8 text-center text-sm text-muted">

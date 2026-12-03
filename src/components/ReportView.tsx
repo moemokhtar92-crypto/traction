@@ -82,6 +82,7 @@ export function ReportView({
   };
   headerExtra?: React.ReactNode;
 }) {
+  const exportName = `${breadcrumbs.slice(1).map((b) => b.label).join(" - ")} ${range.since} to ${range.until}`;
   const cur = kpis(report.totals);
   const prev = kpis(report.previous);
   const leadGoal = target?.primary_metric === "cpl";
@@ -162,6 +163,7 @@ export function ReportView({
         previousSeries={report.previousSeries}
         currency={currency}
         defaultMetric={leadGoal ? "cpl" : "spend"}
+        exportName={exportName}
       />
 
       <EntityTable
@@ -177,10 +179,11 @@ export function ReportView({
         hrefQuery={rangeQuery(range)}
         storageKey={table.storageKey}
         showThumbs={table.showThumbs}
+        exportName={exportName}
       />
 
       {report.breakdowns.length > 0 && (
-        <Breakdowns sets={report.breakdowns} currency={currency} goal={leadGoal ? "leads" : "purchases"} />
+        <Breakdowns sets={report.breakdowns} currency={currency} goal={leadGoal ? "leads" : "purchases"} exportName={exportName} />
       )}
     </div>
   );
