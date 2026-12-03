@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { getClient, getReport } from "@/lib/data";
 import { getRange } from "@/lib/rangeServer";
 import { ReportView, rangeQuery } from "@/components/ReportView";
@@ -19,6 +20,7 @@ async function AdsetReport({
   params: Promise<{ id: string; adsetId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await connection(); // per-request page: dates and session are read live
   const [{ id, adsetId }, sp] = await Promise.all([params, searchParams]);
   const range = await getRange(sp);
   const ctx = await getClient(id);

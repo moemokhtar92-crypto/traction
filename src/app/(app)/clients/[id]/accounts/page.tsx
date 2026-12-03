@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { metaAdapter } from "@/lib/platforms/meta";
 import { linkAdAccountAction } from "@/app/actions";
@@ -13,6 +14,7 @@ export default function AccountsPage({ params }: PageProps<"/clients/[id]/accoun
 }
 
 async function Accounts({ params }: { params: Promise<{ id: string }> }) {
+  await connection(); // per-request page: dates and session are read live
   const { id } = await params;
   const supabase = await createClient();
   const { data: client } = await supabase

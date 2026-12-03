@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { getClientsOverview } from "@/lib/data";
 import { fmtMoney, fmtX } from "@/lib/metrics";
 import type { DateRange } from "@/lib/dateRange";
@@ -16,6 +17,7 @@ export default function OverviewPage({ searchParams }: PageProps<"/">) {
 }
 
 async function Overview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await connection(); // per-request page: dates and session are read live
   const range = await getRange(await searchParams);
   return (
     <div className="space-y-6">
