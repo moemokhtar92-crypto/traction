@@ -260,7 +260,7 @@ create policy "update own recs" on recommendations for update
 create policy "read own actions" on actions_log for select using (owns_client(client_id));
 
 -- updated_at trigger
-create or replace function touch_updated_at() returns trigger language plpgsql as $$
+create or replace function touch_updated_at() returns trigger language plpgsql set search_path = public as $$
 begin new.updated_at = now(); return new; end; $$;
 create trigger clients_touch before update on clients for each row execute function touch_updated_at();
 create trigger conn_touch before update on platform_connections for each row execute function touch_updated_at();
