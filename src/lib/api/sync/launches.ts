@@ -12,6 +12,7 @@ import { kpis, sumInsights, type InsightLike } from "@/lib/metrics";
 import { APP_URL, fail, type ApiCaller } from "@/lib/api/http";
 import { epochToDate, firestoreTimestamp, optionalText, parseKpiTarget } from "@/lib/api/sync/firestore";
 import type { SyncContext, SyncResource } from "@/lib/api/sync/resource";
+import { applyCreateFollowUps } from "@/lib/commands/queue";
 
 // ---------- Firestore document (exact keys used by Android + Web) ----------
 
@@ -381,6 +382,8 @@ export const launchesResource: SyncResource<typeof ProjectDoc, Launch> = {
     return q;
   },
   order: { column: "launch_date", ascending: true },
+  // Plans created from Traction get the client link chosen when they were queued
+  afterWrite: (ctx, ids) => applyCreateFollowUps(ctx.db, ctx.ownerId, ids),
 };
 
 export const LAUNCH_COLUMNS = COLUMNS;

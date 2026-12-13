@@ -47,6 +47,8 @@ export interface SyncResource<S extends z.ZodType, Out> {
   /** Applies ?query filters to the list endpoint. */
   filter?: (query: AnyRow, params: URLSearchParams) => AnyRow;
   order: { column: string; ascending: boolean };
+  /** Optional work after documents are saved (e.g. linking plans created from Traction). */
+  afterWrite?: (ctx: SyncContext, externalIds: string[]) => Promise<void>;
 }
 
 const BATCH_MAX = 500;
@@ -144,6 +146,7 @@ export function documentRoutes<S extends z.ZodType, Out>(r: SyncResource<S, Out>
     const existed = !!(await loadOne(r, caller, externalId));
     const { error } = await caller.db.from(r.table).upsert(prepared.row, { onConflict: "owner_id,source,external_id" });
     if (error) throw new Error(error.message);
+    await r.afterWrite?.({ db: caller.db, ownerId: caller.ownerId }, [externalId]);
     return respond(caller, await loadOne(r, caller, externalId), existed ? 200 : 201);
   });
 
@@ -218,6 +221,7 @@ export function batchRoutes<S extends z.ZodType, Out>(r: SyncResource<S, Out>) {
     if (rows.size) {
       const { error } = await caller.db.from(r.table).upsert([...rows.values()], { onConflict: "owner_id,source,external_id" });
       if (error) throw new Error(error.message);
+      await r.afterWrite?.({ db: caller.db, ownerId: caller.ownerId }, [...rows.keys()]);
     }
     const summary = {
       created: results.filter((x) => x.status === "created").length,
