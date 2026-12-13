@@ -7,6 +7,7 @@ Base URL: `https://traction-sandy.vercel.app/api/v1`
 - [Conventions](#conventions)
 - [Reading Traction data](#reading-traction-data): clients, summaries, campaigns, daily series
 - [Syncing Traction Launch data](#syncing-traction-launch-data): launches, creative briefs, performance entries
+- [Command inbox](#command-inbox): Traction asks Traction Launch to create or change things
 - [Errors](#errors)
 
 ---
@@ -192,6 +193,66 @@ Response adds `launch_id`, `roas`, `cpa`, `ctr`.
 
 ---
 
+## Command inbox
+
+Traction Launch has no server (apps + Firestore), so Traction can't call it. Instead, Traction (its UI,
+API callers, or Claude via SQL) **queues commands**, and the Launch apps process them while open:
+
+```
+Traction queues ──► GET /commands ──► POST /commands/{id}/claim ──► write Firestore as the user
+                                                                        │
+          Traction ◄── normal sync PUT /{collection}/{id} ◄── POST /commands/{id}/result
+```
+
+All endpoints need scope `launch:write`.
+
+| Method & path                       | Use |
+| ----------------------------------- | --- |
+| `GET /commands`                     | Work for the app: `pending` commands plus claims abandoned > 5 min, oldest first, max 50. `?status=claimed\|applied\|failed\|cancelled\|all` for history. |
+| `POST /commands`                    | Queue a command (validated like the Traction UI). `201` |
+| `POST /commands/{id}/claim`         | Body `{ "device": "web-chrome" }` (optional label). `200` + the command if this device got it; `409 already_claimed`; `410 expired`. |
+| `POST /commands/{id}/result`        | `{ "status": "applied", "result_id": "<firestore id>" }` or `{ "status": "failed", "error": "..." }`. Requires a prior claim (`409 not_claimed`). `result_id` is required for creates. |
+
+### Command shape
+
+```json
+{
+  "id": "uuid", "collection": "projects", "op": "create", "target_id": null,
+  "payload": { "title": "Black Friday", "scope": "MEDIA_ONLY", "status": "DRAFT", "priority": "NORMAL",
+               "channels": [], "lifecycleStage": "", "audienceOrTrigger": "", "launchDateEpochMs": 0,
+               "plannedBudget": 0, "actualSpend": 0, "kpiMetric": "", "kpiTarget": "", "utmBaseUrl": "",
+               "utmSource": "", "utmMedium": "", "utmCampaign": "", "utmContent": "", "checklist": [], "notes": "" },
+  "note": "Created from Traction", "created_by": "traction",
+  "status": "pending", "created_at": "...", "claimed_at": null, "claimed_by": null,
+  "applied_at": null, "result_id": null, "error": null, "expires_at": "..."
+}
+```
+
+| `collection`                                      | `op`                  | `target_id` | `payload` → what the app does |
+| ------------------------------------------------- | --------------------- | ----------- | ----------------------------- |
+| `projects` / `creativeBriefs` / `performanceEntries` | `create`           | —           | full document → `addDoc` with `userId`, `createdAt`/`updatedAt` = serverTimestamp |
+| same                                              | `update`              | Firestore id | only the listed fields → `updateDoc` merge + `updatedAt` |
+| same                                              | `delete`              | Firestore id | `{}` → `deleteDoc` |
+| `projects`                                        | `add_checklist_items` | Firestore id | `{ "items": [{ id, label, category, done: false }] }` → append items whose `id` isn't already present, keep max 30 |
+
+Payloads are **Firestore-exact**: camelCase keys, Firestore types, strings never null (empty is `""`),
+exact enums, no unknown keys. Apps can write them without transformation.
+
+### Queuing as Claude (SQL)
+
+Claude has no API network access, so it inserts into Supabase directly; apps treat these like any command.
+Use only payloads that pass the same rules (see `src/lib/commands/payloads.ts`):
+
+```sql
+insert into launch_commands (owner_id, collection, op, target_id, payload, note, created_by)
+select owner_id, 'projects', 'add_checklist_items', 'wF3KX3WwcxeE5QOwnHqc',
+       '{"items":[{"id":"cl_x1","label":"Verify Purchase dedup","category":"Tracking","done":false}]}',
+       'Suggested by Claude', 'claude'
+from launch_projects where external_id = 'wF3KX3WwcxeE5QOwnHqc';
+```
+
+---
+
 ## Errors
 
 ```json
@@ -200,12 +261,14 @@ Response adds `launch_id`, `roas`, `cpa`, `ctr`.
 
 | Status | Codes |
 | ------ | ----- |
-| 400 | `invalid_json`, `invalid_id` |
+| 400 | `invalid_json`, `invalid_id`, `invalid_status` |
 | 401 | `missing_key`, `invalid_key`, `revoked_key` |
 | 403 | `missing_scope` |
 | 404 | `client_not_found`, `campaign_not_found`, `not_found` |
+| 409 | `already_claimed`, `not_claimed` |
+| 410 | `expired` |
 | 413 | `batch_too_large` |
-| 422 | `validation_failed`, `unknown_client`, `unknown_campaigns`, `client_required`, `unknown_ads` |
+| 422 | `validation_failed`, `unknown_client`, `unknown_campaigns`, `client_required`, `unknown_ads`, `result_id_required` |
 | 500 | `internal_error` (retry with backoff) |
 
 Retry guidance: retry `5xx` and network errors with exponential backoff; never retry `4xx` unchanged.

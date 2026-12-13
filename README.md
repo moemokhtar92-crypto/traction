@@ -13,7 +13,7 @@ Live: https://traction-sandy.vercel.app
 | --- | --- |
 | **Clients** | Overview of all clients vs previous period; one-click import of Meta ad accounts; KPI targets (CPA / ROAS / CPL) and monthly budget; edit, archive, delete |
 | **Reporting** | Client → campaign → ad set → ad drill-down; 27 metrics (funnel, video hook/hold rate, AOV, CVR); sortable tables; column presets (built-in + saved, synced per user); trend chart with previous-period overlay; breakdowns by age, gender, placement, country; budget pacing; CSV export everywhere; remembered date range |
-| **Launches** | Plans synced from Traction Launch on a timeline and CRM lifecycle board; plan vs actual from linked campaigns; creative briefs linked to real ads; the planner's own performance log |
+| **Launches** | Plans synced from Traction Launch on a timeline and CRM lifecycle board; plan vs actual from linked campaigns; creative briefs linked to real ads; the planner's own performance log; send new plans, status changes, checklist items and briefs back to Launch through the command inbox (outbox view) |
 | **API** | Personal API keys (read / launch sync scopes); read endpoints for clients and performance; sync endpoints for Traction Launch's Firestore collections. See [docs/API.md](docs/API.md) |
 
 ## Stack
@@ -33,6 +33,7 @@ src/
     api/cron/sync/         nightly sync of every active ad account (Vercel Cron)
     api/v1/                public API (key-authenticated), see docs/API.md
     actions.ts             server actions (clients, accounts, launch links)
+    commandActions.ts      server actions that queue work for Traction Launch
     apiKeyActions.ts       create / revoke API keys
   components/              UI: tables, charts, breakdowns, pickers, cards
   lib/
@@ -43,6 +44,7 @@ src/
     dateRange.ts           range presets; rangeServer.ts remembers the last one
     api/                   API auth, response shapes, report builders
     api/sync/              generic Firestore sync engine + launches, briefs, entries
+    commands/              command inbox: Firestore-exact payload rules and queue helpers
     launchesData.ts        Launches screens (reuses API serializers)
   proxy.ts                 session refresh + sign-in redirect (API uses keys instead)
 supabase/migrations/       numbered SQL migrations, applied in order
