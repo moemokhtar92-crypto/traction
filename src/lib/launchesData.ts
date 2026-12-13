@@ -8,6 +8,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { LAUNCH_COLUMNS, serializeLaunches, type Launch, type LaunchRow } from "@/lib/api/sync/launches";
 import { creativeBriefsResource, serializeBriefs, type BriefRow } from "@/lib/api/sync/creativeBriefs";
+import { demoName, isDemo } from "@/lib/demo";
 import { performanceEntriesResource, serializeEntries, type EntryRow } from "@/lib/api/sync/performanceEntries";
 
 export type { Launch };
@@ -58,7 +59,18 @@ export async function getLaunches(filters: { clientId?: string; scope?: string }
   if (filters.clientId) q = q.eq("client_id", filters.clientId);
   if (filters.scope && ["MEDIA_ONLY", "CRM_ONLY", "HYBRID"].includes(filters.scope)) q = q.eq("scope", filters.scope);
   const { data } = await q;
-  return serializeLaunches((data ?? []) as unknown as LaunchRow[], ctx);
+  return maskLaunches(await serializeLaunches((data ?? []) as unknown as LaunchRow[], ctx));
+}
+
+/** Demo mode: hide plan titles and client names (they often name the brand). */
+async function maskLaunches(launches: Launch[]) {
+  if (!(await isDemo())) return launches;
+  return launches.map((l) => ({
+    ...l,
+    title: demoName.launch(l.id),
+    notes: null,
+    traction_client: l.traction_client ? { ...l.traction_client, name: demoName.client(l.traction_client.id) } : null,
+  }));
 }
 
 /** One plan by its Traction id, with its creative briefs and logged performance. */
@@ -67,15 +79,17 @@ export async function getLaunchDetail(tractionId: string) {
   if (!ctx || !/^[0-9a-f-]{36}$/i.test(tractionId)) return null;
   const { data } = await ctx.db.from("launch_projects").select(LAUNCH_COLUMNS).eq("id", tractionId).maybeSingle();
   if (!data) return null;
-  const [launch] = await serializeLaunches([data as unknown as LaunchRow], ctx);
+  const [launch] = await maskLaunches(await serializeLaunches([data as unknown as LaunchRow], ctx));
 
   const [briefRows, entryRows] = await Promise.all([
     ctx.db.from("creative_briefs").select(creativeBriefsResource.columns).eq("launch_external_id", launch.id).order("source_updated_at", { ascending: false }),
     ctx.db.from("performance_entries").select(performanceEntriesResource.columns).eq("launch_external_id", launch.id).order("source_created_at", { ascending: false }),
   ]);
+  const briefs = await serializeBriefs((briefRows.data ?? []) as unknown as BriefRow[], ctx);
+  const demo = await isDemo();
   return {
     launch,
-    briefs: await serializeBriefs((briefRows.data ?? []) as unknown as BriefRow[], ctx),
+    briefs: demo ? briefs.map((b) => ({ ...b, title: demoName.brief(b.id), hook: "", body_script: "" })) : briefs,
     entries: await serializeEntries((entryRows.data ?? []) as unknown as EntryRow[]),
   };
 }

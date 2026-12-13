@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { DEMO_COOKIE } from "@/lib/demo";
 import { createClient } from "@/lib/supabase/server";
 import { syncAdAccount } from "@/lib/sync/syncAccount";
 
@@ -241,4 +243,12 @@ export async function deleteLaunchAction(formData: FormData) {
   await supabase.from("launch_projects").delete().eq("id", String(formData.get("launch_id")));
   revalidatePath("/launches", "layout");
   redirect("/launches");
+}
+
+/** Demo mode on/off (dashboard only; see lib/demo.ts). Lasts 12 hours so it can't stay on by accident for days. */
+export async function toggleDemoAction() {
+  const jar = await cookies();
+  if (jar.get(DEMO_COOKIE)?.value === "1") jar.delete(DEMO_COOKIE);
+  else jar.set(DEMO_COOKIE, "1", { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 60 * 60 * 12 });
+  revalidatePath("/", "layout");
 }

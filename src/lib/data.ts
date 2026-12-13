@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { emptyTotals, kpis, sumInsights, type InsightLike, type Totals } from "@/lib/metrics";
 import type { DateRange } from "@/lib/dateRange";
+import { demoName, isDemo } from "@/lib/demo";
 
 type DailyRow = InsightLike & { ad_account_id: string; date: string };
 type EntityRow = InsightLike & { entity_external_id: string };
@@ -69,7 +70,12 @@ export async function getClientsOverview(range: DateRange) {
     ? await supabase.rpc("report_daily", { account_ids: accountIds, since: range.prevSince, until: range.until })
     : { data: [] as DailyRow[] };
 
+  const demo = await isDemo();
   return (clients ?? []).map((c) => {
+    if (demo) {
+      c.name = demoName.client(c.id);
+      c.ad_accounts = c.ad_accounts.map((a) => ({ ...a, name: demoName.account(a.id) }));
+    }
     const ids = new Set(c.ad_accounts.map((a) => a.id));
     const mine = ((rows ?? []) as DailyRow[]).filter((r) => ids.has(r.ad_account_id));
     const current = kpis(sumInsights(mine.filter((r) => r.date >= range.since)));
@@ -88,6 +94,11 @@ export async function getClient(clientId: string) {
     .eq("id", clientId)
     .maybeSingle();
   if (!client) return null;
+  if (await isDemo()) {
+    client.name = demoName.client(client.id);
+    client.website = null;
+    client.ad_accounts = client.ad_accounts.map((a: { id: string }) => ({ ...a, name: demoName.account(a.id) }));
+  }
   const target = Array.isArray(client.kpi_targets) ? client.kpi_targets[0] : client.kpi_targets;
   return { client, target: target ?? null, accountIds: client.ad_accounts.map((a: { id: string }) => a.id) as string[] };
 }
@@ -193,6 +204,13 @@ export async function getReport(accountIds: string[], scope: Scope, range: DateR
   }
   rows.sort((a, b) => b.totals.spend - a.totals.spend);
 
+  // Demo mode masks names and creatives in the dashboard only (the API passes its own db)
+  const demo = !db && (await isDemo());
+  if (demo) {
+    const label = demoName[childLevel];
+    rows = rows.map((r) => ({ ...r, name: label(r.id), subtitle: childLevel === "ad" ? null : r.subtitle, thumbnailUrl: null, previewUrl: null }));
+  }
+
   const breakdowns: BreakdownSet[] = breakdownKinds.map((kind, i) => ({
     kind,
     rows: ((breakdownRes[i]?.data ?? []) as BreakdownRow[]).map((r) => ({
@@ -233,6 +251,14 @@ export async function getReport(accountIds: string[], scope: Scope, range: DateR
         parentName: camp?.name ?? null,
       };
     }
+  }
+
+  if (demo && entity) {
+    entity = {
+      ...entity,
+      name: demoName[scope.level === "adset" ? "adset" : "campaign"](scope.level === "client" ? "" : scope.id),
+      parentName: entity.parentId ? demoName.campaign(entity.parentId) : null,
+    };
   }
 
   return {
