@@ -7,6 +7,7 @@ import { TrendChart } from "@/components/TrendChart";
 import { EntityTable } from "@/components/EntityTable";
 import { Breakdowns } from "@/components/Breakdowns";
 import { DateRangePicker } from "@/components/DateRangePicker";
+import { FunnelView } from "@/components/FunnelView";
 
 export interface Target {
   primary_metric?: string | null;
@@ -165,6 +166,8 @@ export function ReportView({
         defaultMetric={leadGoal ? "cpl" : "spend"}
         exportName={exportName}
       />
+
+      <FunnelView totals={report.totals} previous={report.previous} goal={leadGoal ? "leads" : "purchases"} />
 
       <EntityTable
         rows={report.rows}
