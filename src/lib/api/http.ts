@@ -7,7 +7,7 @@ export const API_VERSION = "v1";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
   "Access-Control-Max-Age": "86400",
 };
@@ -56,6 +56,20 @@ export async function authenticate(req: Request): Promise<ApiCaller | NextRespon
   void db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
 
   return { ownerId: row.owner_id, keyId: row.id, keyName: row.name, scopes: row.scopes, db };
+}
+
+/**
+ * Key permissions:
+ * - "read"          read clients, performance and launch plans
+ * - "launch:write"  create, update and delete launch plans (Traction Launch sync)
+ */
+export type Scope = "read" | "launch:write";
+
+/** Returns a 403 response if the key lacks the scope, otherwise null. */
+export function requireScope(caller: ApiCaller, scope: Scope) {
+  return caller.scopes.includes(scope)
+    ? null
+    : fail(403, "missing_scope", `This key can't do that. Create a key with the "${scope}" permission in Traction > API.`);
 }
 
 /** Loads a client only if it belongs to the caller. */

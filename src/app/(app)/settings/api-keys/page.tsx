@@ -11,8 +11,8 @@ export default function ApiKeysPage() {
       <div>
         <h1 className="text-2xl font-semibold">API keys</h1>
         <p className="text-sm text-muted">
-          Let other apps (like Traction Launch) read your clients, campaigns and performance. Keys are read-only and can be
-          revoked any time.
+          Let other apps (like Traction Launch) read your clients, campaigns and performance, and sync launch plans.
+          Keys can be revoked any time.
         </p>
       </div>
       <CreateApiKey />
@@ -26,7 +26,7 @@ export default function ApiKeysPage() {
           {`GET https://traction-sandy.vercel.app/api/v1/me
 Authorization: Bearer trk_live_…`}
         </code>
-        <p className="text-muted">Endpoints (all GET, JSON):</p>
+        <p className="text-muted">Endpoints (JSON):</p>
         <ul className="list-inside list-disc space-y-0.5 font-mono text-xs text-muted">
           <li>/api/v1/me</li>
           <li>/api/v1/clients</li>
@@ -35,6 +35,8 @@ Authorization: Bearer trk_live_…`}
           <li>/api/v1/clients/{"{id}"}/campaigns</li>
           <li>/api/v1/clients/{"{id}"}/campaigns/{"{campaignId}"}</li>
           <li>/api/v1/clients/{"{id}"}/daily</li>
+          <li>/api/v1/launches</li>
+          <li>/api/v1/launches/{"{externalId}"} (GET, PUT, DELETE)</li>
         </ul>
         <p className="text-muted">
           Ranges: <code>?range=7d|14d|30d|90d|today|yesterday|this_month|last_month</code> or{" "}
@@ -50,7 +52,7 @@ async function KeyList() {
   const supabase = await createClient();
   const { data: keys } = await supabase
     .from("api_keys")
-    .select("id, name, key_prefix, created_at, last_used_at, revoked_at")
+    .select("id, name, key_prefix, scopes, created_at, last_used_at, revoked_at")
     .order("created_at", { ascending: false });
 
   if (!keys?.length) return <div className="text-sm text-muted">No keys yet.</div>;
@@ -62,6 +64,7 @@ async function KeyList() {
           <tr>
             <th className="px-4 py-3">Name</th>
             <th className="px-4 py-3">Key</th>
+            <th className="px-4 py-3">Permissions</th>
             <th className="px-4 py-3">Created</th>
             <th className="px-4 py-3">Last used</th>
             <th className="px-4 py-3" />
@@ -72,6 +75,7 @@ async function KeyList() {
             <tr key={k.id} className="border-t border-border">
               <td className="px-4 py-3 font-medium">{k.name}</td>
               <td className="px-4 py-3 font-mono text-xs text-muted">{k.key_prefix}…</td>
+              <td className="px-4 py-3 text-xs text-muted">{(k.scopes as string[]).includes("launch:write") ? "Read + sync launches" : "Read only"}</td>
               <td className="px-4 py-3 text-muted">{new Date(k.created_at).toLocaleDateString()}</td>
               <td className="px-4 py-3 text-muted">{k.last_used_at ? new Date(k.last_used_at).toLocaleString() : "Never"}</td>
               <td className="px-4 py-3 text-right">

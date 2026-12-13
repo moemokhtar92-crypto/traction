@@ -43,8 +43,12 @@ export function CreateApiKey() {
         />
       </label>
       <button disabled={pending} className="rounded-lg bg-accent px-4 py-2 font-medium text-black disabled:opacity-50">
-        {pending ? "Creating…" : "Create read-only key"}
+        {pending ? "Creating…" : "Create key"}
       </button>
+      <label className="flex w-full items-center gap-2 text-sm text-muted">
+        <input type="checkbox" name="launch_write" defaultChecked className="accent-white" />
+        Also allow syncing launch plans (needed for Traction Launch). Unticked = read-only.
+      </label>
       {state.error && <div className="w-full text-sm text-bad">{state.error}</div>}
     </form>
   );
