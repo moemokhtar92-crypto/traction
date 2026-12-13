@@ -1,5 +1,5 @@
 import "server-only";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashKey, KEY_PREFIX } from "@/lib/api/keys";
 
@@ -55,8 +55,12 @@ export async function authenticate(req: Request): Promise<ApiCaller | NextRespon
   if (!row) return fail(401, "invalid_key", "API key not recognised.");
   if (row.revoked_at) return fail(401, "revoked_key", "This API key was revoked. Create a new one in Traction > API.");
 
-  // Fire-and-forget usage stamp
-  void db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
+  // Usage stamp, written after the response is sent. after() keeps the serverless
+  // function alive until it finishes (a bare un-awaited promise gets cut off).
+  const usedAt = new Date().toISOString();
+  after(async () => {
+    await db.from("api_keys").update({ last_used_at: usedAt }).eq("id", row.id);
+  });
 
   return { ownerId: row.owner_id, keyId: row.id, keyName: row.name, scopes: row.scopes, db };
 }
