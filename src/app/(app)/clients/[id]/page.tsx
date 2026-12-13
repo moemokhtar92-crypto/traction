@@ -6,6 +6,8 @@ import { getClient, getReport } from "@/lib/data";
 import { getRange } from "@/lib/rangeServer";
 import { SyncButton } from "@/components/SyncButton";
 import { ReportView } from "@/components/ReportView";
+import { LaunchCard } from "@/components/LaunchCard";
+import { getLaunches } from "@/lib/launchesData";
 
 export default function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
   return (
@@ -28,7 +30,11 @@ async function ClientReport({
   const ctx = await getClient(id);
   if (!ctx) notFound();
   const { client, target, accountIds } = ctx;
-  const report = await getReport(accountIds, { level: "client" }, range);
+  const [report, launches] = await Promise.all([
+    getReport(accountIds, { level: "client" }, range),
+    getLaunches({ clientId: client.id }),
+  ]);
+  const openLaunches = launches.filter((l) => l.status !== "DONE");
 
   return (
     <div className="space-y-6">
@@ -55,6 +61,22 @@ async function ClientReport({
           </div>
         ))}
       </section>
+
+      {openLaunches.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-medium">Launch plans ({openLaunches.length})</div>
+            <Link href="/launches" className="text-sm text-muted underline">
+              All launches
+            </Link>
+          </div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {openLaunches.slice(0, 6).map((l) => (
+              <LaunchCard key={l.traction_id} l={l} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <ReportView
         title={client.name}

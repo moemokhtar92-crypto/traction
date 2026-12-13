@@ -11,6 +11,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         </Link>
         <nav className="flex items-center gap-4 text-sm">
           <Link href="/" className="text-muted hover:text-foreground">Clients</Link>
+          <Link href="/launches" className="text-muted hover:text-foreground">Launches</Link>
           <Link href="/clients/import" className="text-muted hover:text-foreground">Connect Meta</Link>
           <Link href="/clients/new" className="text-muted hover:text-foreground">New client</Link>
           <Link href="/settings/api-keys" className="text-muted hover:text-foreground">API</Link>

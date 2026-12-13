@@ -189,3 +189,56 @@ export async function deleteClientAction(formData: FormData) {
   revalidatePath("/", "layout");
   redirect("/?deleted=1");
 }
+
+/**
+ * Links a launch plan to a Traction client and some of its campaigns, so Traction
+ * shows live plan vs actual. Campaigns not belonging to that client are dropped.
+ * Plan content stays owned by Traction Launch; these links are Traction's.
+ */
+export async function linkLaunchAction(formData: FormData) {
+  const supabase = await createClient();
+  const id = String(formData.get("launch_id"));
+  const clientId = String(formData.get("client_id") ?? "") || null;
+  let campaignIds = formData.getAll("campaign_ids").map(String);
+
+  if (!clientId) {
+    campaignIds = [];
+  } else if (campaignIds.length) {
+    const { data: accounts } = await supabase.from("ad_accounts").select("id").eq("client_id", clientId);
+    const { data: valid } = await supabase
+      .from("campaigns")
+      .select("external_id")
+      .in("ad_account_id", (accounts ?? []).map((a) => a.id))
+      .in("external_id", campaignIds);
+    const ok = new Set((valid ?? []).map((c) => c.external_id));
+    campaignIds = campaignIds.filter((c) => ok.has(c));
+  }
+
+  const { error } = await supabase.from("launch_projects").update({ client_id: clientId, linked_campaign_ids: campaignIds }).eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/launches", "layout");
+  redirect(`/launches/${id}?linked=1`);
+}
+
+/** Links a creative brief to the real ads built from it (ads must belong to one of your clients). */
+export async function linkBriefAdsAction(formData: FormData) {
+  const supabase = await createClient();
+  const briefId = String(formData.get("brief_id"));
+  const launchId = String(formData.get("launch_id"));
+  const adIds = formData.getAll("ad_ids").map(String);
+  // RLS limits this lookup to ads in your own accounts
+  const { data: valid } = adIds.length ? await supabase.from("ads").select("external_id").in("external_id", adIds) : { data: [] };
+  const ok = new Set((valid ?? []).map((a) => a.external_id));
+  const { error } = await supabase.from("creative_briefs").update({ linked_ad_ids: adIds.filter((a) => ok.has(a)) }).eq("id", briefId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/launches/${launchId}`);
+  redirect(`/launches/${launchId}?brief_linked=1#briefs`);
+}
+
+/** Removes a synced plan from Traction. Traction Launch sends it again on its next save. */
+export async function deleteLaunchAction(formData: FormData) {
+  const supabase = await createClient();
+  await supabase.from("launch_projects").delete().eq("id", String(formData.get("launch_id")));
+  revalidatePath("/launches", "layout");
+  redirect("/launches");
+}

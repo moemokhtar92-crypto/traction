@@ -33,7 +33,7 @@ export const CreativeBriefDoc = z.object({
 
 type BriefInput = z.output<typeof CreativeBriefDoc>;
 
-interface BriefRow {
+export interface BriefRow {
   id: string;
   external_id: string;
   launch_external_id: string | null;

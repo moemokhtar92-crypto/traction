@@ -31,7 +31,7 @@ export const PerformanceEntryDoc = z.object({
 
 type EntryInput = z.output<typeof PerformanceEntryDoc>;
 
-interface EntryRow {
+export interface EntryRow {
   id: string;
   external_id: string;
   launch_external_id: string | null;
