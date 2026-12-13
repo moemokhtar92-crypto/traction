@@ -21,6 +21,8 @@ const PROJECT_FIELDS = {
   lifecycleStage: z.enum(["", "ONBOARDING", "ACTIVATION", "RETENTION", "UPSELL", "WINBACK"]),
   audienceOrTrigger: str(300),
   launchDateEpochMs: z.number().int().min(0),
+  /** Last day of the flight. Optional: older app versions may not know this field. */
+  endDateEpochMs: z.number().int().min(0),
   plannedBudget: z.number().min(0),
   actualSpend: z.number().min(0),
   kpiMetric: str(40),
@@ -75,6 +77,8 @@ const CREATE = {
       lifecycleStage: PROJECT_FIELDS.lifecycleStage.default(""),
       audienceOrTrigger: PROJECT_FIELDS.audienceOrTrigger.default(""),
       launchDateEpochMs: PROJECT_FIELDS.launchDateEpochMs.default(0),
+      // No default: only sent when set, so apps without the field still accept the plan
+      endDateEpochMs: PROJECT_FIELDS.endDateEpochMs.optional(),
       plannedBudget: PROJECT_FIELDS.plannedBudget.default(0),
       actualSpend: PROJECT_FIELDS.actualSpend.default(0),
       kpiMetric: PROJECT_FIELDS.kpiMetric.default(""),

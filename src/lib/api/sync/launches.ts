@@ -13,6 +13,7 @@ import { APP_URL, fail, type ApiCaller } from "@/lib/api/http";
 import { epochToDate, firestoreTimestamp, optionalText, parseKpiTarget } from "@/lib/api/sync/firestore";
 import type { SyncContext, SyncResource } from "@/lib/api/sync/resource";
 import { applyCreateFollowUps } from "@/lib/commands/queue";
+import { computePacing, type Pacing } from "@/lib/pacing";
 
 // ---------- Firestore document (exact keys used by Android + Web) ----------
 
@@ -26,6 +27,8 @@ export const ProjectDoc = z.object({
   lifecycleStage: z.enum(["", "ONBOARDING", "ACTIVATION", "RETENTION", "UPSELL", "WINBACK"]).default(""),
   audienceOrTrigger: optionalText(300),
   launchDateEpochMs: z.number().min(0).nullish(),
+  /** Optional last day of the flight. Older app versions don't send it. */
+  endDateEpochMs: z.number().min(0).nullish(),
   plannedBudget: z.number().min(0).nullish(),
   actualSpend: z.number().min(0).nullish(),
   kpiMetric: optionalText(40),
@@ -52,6 +55,9 @@ export const ProjectDoc = z.object({
   // Traction-only extras (not stored in Firestore). Omit to keep Traction's values.
   tractionClientId: z.uuid().nullish(),
   linkedCampaignIds: z.array(z.string().regex(/^\d{1,30}$/, "Platform campaign ids are numeric")).max(50).optional(),
+}).refine((d) => !d.endDateEpochMs || !d.launchDateEpochMs || d.endDateEpochMs >= d.launchDateEpochMs, {
+  message: "endDateEpochMs must be on or after launchDateEpochMs",
+  path: ["endDateEpochMs"],
 });
 
 type ProjectInput = z.output<typeof ProjectDoc>;
@@ -70,6 +76,8 @@ export interface LaunchRow {
   audience_or_trigger: string | null;
   launch_at: string | null;
   launch_date: string | null;
+  end_at: string | null;
+  end_date: string | null;
   planned_budget: number | string | null;
   actual_spend: number | string | null;
   kpi_metric: string | null;
@@ -88,10 +96,11 @@ export interface LaunchRow {
 }
 
 const COLUMNS =
-  "id, external_id, client_id, linked_campaign_ids, title, scope, status, priority, channels, lifecycle_stage, audience_or_trigger, launch_at, launch_date, planned_budget, actual_spend, kpi_metric, kpi_target, kpi_target_value, utm_base_url, utm_source, utm_medium, utm_campaign, utm_content, checklist, notes, source_updated_at, synced_at, clients(id, name, currency)";
+  "id, external_id, client_id, linked_campaign_ids, title, scope, status, priority, channels, lifecycle_stage, audience_or_trigger, launch_at, launch_date, end_at, end_date, planned_budget, actual_spend, kpi_metric, kpi_target, kpi_target_value, utm_base_url, utm_source, utm_medium, utm_campaign, utm_content, checklist, notes, source_updated_at, synced_at, clients(id, name, currency)";
 
 function toRow(ownerId: string, externalId: string, d: ProjectInput) {
   const launch = epochToDate(d.launchDateEpochMs);
+  const end = epochToDate(d.endDateEpochMs);
   const row: Record<string, unknown> = {
     owner_id: ownerId,
     source: "traction_launch",
@@ -121,6 +130,11 @@ function toRow(ownerId: string, externalId: string, d: ProjectInput) {
     source_updated_at: d.updatedAt,
     synced_at: new Date().toISOString(),
   };
+  // An app version without the End date field omits the key: keep what another app set.
+  if (d.endDateEpochMs !== undefined) {
+    row.end_at = end.at;
+    row.end_date = end.date;
+  }
   if (d.tractionClientId !== undefined) row.client_id = d.tractionClientId;
   if (d.linkedCampaignIds !== undefined) row.linked_campaign_ids = d.linkedCampaignIds;
   return row;
@@ -218,16 +232,17 @@ function kpiStatus(metric: string | null, target: number | null, totals: ReturnT
 }
 
 /**
- * Live plan-vs-actual from linked Traction campaigns. Window: launch date (if passed)
- * or the last 30 days (if undated) through today; future launches get null.
- * One query per client.
+ * Live plan-vs-actual and budget pacing from linked Traction campaigns.
+ * Live window: launch date (if passed) or the last 30 days (if undated) through today;
+ * future launches get null. Pacing: see lib/pacing.ts. One query per client.
  */
 async function livePerformance(ctx: SyncContext, launches: LaunchRow[]) {
-  const out = new Map<string, unknown>();
+  const live = new Map<string, unknown>();
+  const pacing = new Map<string, Pacing | null>();
   const today = new Date().toISOString().slice(0, 10);
   const fallback = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
   const linked = launches.filter((l) => l.client_id && l.linked_campaign_ids.length);
-  if (!linked.length) return out;
+  if (!linked.length) return { live, pacing };
 
   const clientIds = [...new Set(linked.map((l) => l.client_id!))];
   const { data: accounts } = await ctx.db
@@ -242,25 +257,39 @@ async function livePerformance(ctx: SyncContext, launches: LaunchRow[]) {
       .filter((l) => l.client_id === clientId)
       .map((l) => ({ l, since: l.launch_date ? (l.launch_date <= today ? l.launch_date : null) : fallback }));
     const earliest = windows.map((w) => w.since).filter((s): s is string => !!s).sort()[0];
-    if (!accountIds.length || !earliest) continue;
 
-    const { data: rows } = await ctx.db
-      .from("daily_insights")
-      .select("entity_external_id, date, spend, impressions, clicks, link_clicks, purchases, purchase_value, leads")
-      .eq("level", "campaign")
-      .in("ad_account_id", accountIds)
-      .gte("date", earliest)
-      .lte("date", today)
-      .limit(20000);
     type Row = InsightLike & { entity_external_id: string; date: string };
+    let rows: Row[] = [];
+    if (accountIds.length && earliest) {
+      const { data } = await ctx.db
+        .from("daily_insights")
+        .select("entity_external_id, date, spend, impressions, clicks, link_clicks, purchases, purchase_value, leads")
+        .eq("level", "campaign")
+        .in("ad_account_id", accountIds)
+        .gte("date", earliest)
+        .lte("date", today)
+        .limit(20000);
+      rows = (data ?? []) as Row[];
+    }
 
     for (const { l, since } of windows) {
-      if (!since) continue;
       const ids = new Set(l.linked_campaign_ids);
-      const totals = sumInsights(((rows ?? []) as Row[]).filter((r) => ids.has(r.entity_external_id) && r.date >= since));
+      const mine = rows.filter((r) => ids.has(r.entity_external_id));
       const planned = num(l.planned_budget);
+      pacing.set(
+        l.id,
+        computePacing({
+          plannedBudget: planned,
+          launchDate: l.launch_date,
+          endDate: l.end_date,
+          currency: l.clients?.currency ?? "USD",
+          daily: mine.map((r) => ({ date: r.date, spend: Number(r.spend) })),
+        }),
+      );
+      if (!since) continue;
+      const totals = sumInsights(mine.filter((r) => r.date >= since));
       const k = kpis(totals);
-      out.set(l.id, {
+      live.set(l.id, {
         since,
         until: today,
         spend: Math.round(totals.spend * 100) / 100,
@@ -274,7 +303,7 @@ async function livePerformance(ctx: SyncContext, launches: LaunchRow[]) {
       });
     }
   }
-  return out;
+  return { live, pacing };
 }
 
 /** Totals of the planner's own performance log (CSV uploads + manual entries) per launch. */
@@ -322,7 +351,7 @@ async function briefCounts(ctx: SyncContext, launches: LaunchRow[]) {
 
 /** Public response shape (also used by the Traction UI). */
 export async function serializeLaunches(rows: LaunchRow[], ctx: SyncContext) {
-  const [live, logged, briefs] = await Promise.all([livePerformance(ctx, rows), loggedPerformance(ctx, rows), briefCounts(ctx, rows)]);
+  const [{ live, pacing }, logged, briefs] = await Promise.all([livePerformance(ctx, rows), loggedPerformance(ctx, rows), briefCounts(ctx, rows)]);
   return rows.map((l) => {
     const r = readiness(l.checklist);
     return {
@@ -337,6 +366,8 @@ export async function serializeLaunches(rows: LaunchRow[], ctx: SyncContext) {
       audience_or_trigger: l.audience_or_trigger,
       launch_date: l.launch_date,
       launch_at: l.launch_at,
+      end_date: l.end_date,
+      end_at: l.end_at,
       planned_budget: num(l.planned_budget),
       actual_spend: num(l.actual_spend),
       currency: l.clients?.currency ?? null,
@@ -357,6 +388,7 @@ export async function serializeLaunches(rows: LaunchRow[], ctx: SyncContext) {
       traction_client: l.clients ? { id: l.clients.id, name: l.clients.name, currency: l.clients.currency } : null,
       linked_campaign_ids: l.linked_campaign_ids,
       live_performance: live.get(l.id) ?? null,
+      pacing: pacing.get(l.id) ?? null,
       logged_performance: logged.get(l.external_id) ?? null,
       creative_briefs: briefs.get(l.external_id) ?? 0,
       source_updated_at: l.source_updated_at,

@@ -83,7 +83,10 @@ async function NewLaunch({ searchParams }: { searchParams: Promise<Record<string
           <L label="Launch date">
             <input name="launch_date" type="date" className={`${input} [color-scheme:dark]`} />
           </L>
-          <L label="Planned budget">
+          <L label="End date (optional, for pacing)">
+            <input name="end_date" type="date" className={`${input} [color-scheme:dark]`} />
+          </L>
+          <L label="Planned budget (whole flight)">
             <input name="planned_budget" type="number" min="0" step="1" className={input} />
           </L>
           <L label="KPI">

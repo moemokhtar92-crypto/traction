@@ -139,7 +139,7 @@ Valid documents are saved even if others fail.
 Accepted document fields (validated): `title` (1-120), `scope` `MEDIA_ONLY|CRM_ONLY|HYBRID`,
 `status` `DRAFT|QA|READY|LIVE|DONE`, `priority` `FOCUS|NORMAL|LATER`, `channels` (≤12), `lifecycleStage`
 (`""` or `ONBOARDING|ACTIVATION|RETENTION|UPSELL|WINBACK`), `audienceOrTrigger` (≤300), `launchDateEpochMs`
-(0 = no date), `plannedBudget`, `actualSpend`, `kpiMetric` (≤40), `kpiTarget` (≤40 text, e.g. `"3.5x"`, `"$25"`, `"24%"`),
+(0 = no date), `endDateEpochMs` (optional, last day of the flight, must be ≥ launch date; omit the key to keep the stored value, send 0 to clear it), `plannedBudget` (whole flight), `actualSpend`, `kpiMetric` (≤40), `kpiTarget` (≤40 text, e.g. `"3.5x"`, `"$25"`, `"24%"`),
 `utmBaseUrl`, `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `checklist` (≤30 of `{id,label,category,done}`),
 `notes` (≤2000), `createdAt`, `updatedAt`.
 
@@ -163,6 +163,11 @@ Response adds:
     "kpi": { "metric": "ROAS", "actual": 3.586, "target": 3.5, "status": "on_track" }
   },
   "logged_performance": { "entries": 4, "spend": 3900, "revenue": 14000, "conversions": 90, "roas": 3.59, "cpa": 43.33, "ctr": 0.0144 },
+  "end_date": "2027-01-10",
+  "pacing": {
+    "status": "ON_PACE", "planned_budget": 15000, "spent_to_date": 4210.5, "expected_to_date": 4090.91,
+    "pace_ratio": 1.029, "budget_used_pct": 28.1, "days_elapsed": 9, "days_total": 22, "currency": "EGP", "as_of": "2026-12-28"
+  },
   "creative_briefs": 3,
   "traction_url": "https://traction-sandy.vercel.app/launches/<traction_id>"
 }
@@ -171,6 +176,11 @@ Response adds:
 - `kpi.status` adds `not_tracked` when the KPI name isn't a metric Traction measures. Recognised: ROAS, CPA, CPL, CTR, CPC, CPM, Conv. Rate.
   Percent targets compare as fractions (`"24%"` → 0.24).
 - `logged_performance`: totals of the planner's own performance entries for this launch.
+- `pacing`: real spend of the linked campaigns vs an even daily spend of `planned_budget` across launch date to end date
+  (both inclusive). Counted through yesterday (`as_of`), since today is partial until the next sync.
+  `status`: `NOT_STARTED` (no full day yet), `ON_PACE` (within ±10%), `OVERSPENDING` (>110%), `UNDERSPENDING` (<90%),
+  `ENDED` (end date passed; `pace_ratio` = spent / budget), `NO_END_DATE` (no `expected_to_date` or `pace_ratio`).
+  `null` without a budget, a launch date, or linked campaigns. Calculated only in Traction: apps display it as-is.
 
 ### Creative briefs (`creativeBriefs`)
 

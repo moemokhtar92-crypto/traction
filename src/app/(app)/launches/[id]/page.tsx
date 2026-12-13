@@ -15,6 +15,7 @@ import { Breadcrumbs } from "@/components/ReportView";
 import { CopyButton } from "@/components/CopyButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { KPI_TONE, SCOPE, STATUS_LABEL } from "@/components/LaunchCard";
+import { PACE_BAND, PACING_LABEL, PACING_TONE, type Pacing } from "@/lib/pacing";
 
 export default function LaunchPage({ params, searchParams }: PageProps<"/launches/[id]">) {
   return (
@@ -91,7 +92,7 @@ async function LaunchDetail({
             <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${SCOPE[l.scope].cls}`}>{SCOPE[l.scope].label}</span>
             <span>{STATUS_LABEL[l.status]}</span>
             <span>· {l.priority === "FOCUS" ? "Focus" : l.priority === "LATER" ? "Later" : "Normal"} priority</span>
-            <span>· {l.launch_date ?? "No launch date"}</span>
+            <span>· {l.launch_date ? (l.end_date ? `${l.launch_date} to ${l.end_date}` : l.launch_date) : "No launch date"}</span>
             {l.lifecycle_stage && <span>· {l.lifecycle_stage.toLowerCase()}</span>}
             {l.channels.length > 0 && <span>· {l.channels.join(", ")}</span>}
           </div>
@@ -128,6 +129,7 @@ async function LaunchDetail({
         />
         <Card label="Checklist" value={pct === null ? "–" : `${pct}%`} hint={`${l.checklist.filter((c) => c.done).length} of ${l.checklist.length} done`} />
       </section>
+      {l.pacing && <PacingPanel p={l.pacing} />}
       {live && (
         <div className="text-sm text-muted">
           Live results: {fmtNum(live.purchases)} purchases · revenue {fmtMoney(live.revenue, cur)} · ROAS {fmtX(live.roas)} · CPA {fmtMoney(live.cpa, cur)}
@@ -408,4 +410,37 @@ function Card({ label, value, hint, tone }: { label: string; value: string; hint
 
 function Banner({ children }: { children: React.ReactNode }) {
   return <div className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-good">{children}</div>;
+}
+
+/** Budget pacing: spend so far vs an even daily pace across the flight. */
+function PacingPanel({ p }: { p: Pacing }) {
+  const used = Math.min(p.budget_used_pct, 100);
+  const expectedPct = p.expected_to_date !== null && p.planned_budget ? Math.min((p.expected_to_date / p.planned_budget) * 100, 100) : null;
+  return (
+    <section className="space-y-2 rounded-xl border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="font-medium">Budget pacing</span>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${PACING_TONE[p.status]}`}>{PACING_LABEL[p.status]}</span>
+        </div>
+        <span className="text-xs text-muted">
+          Through {p.as_of} · day {p.days_elapsed}
+          {p.days_total ? ` of ${p.days_total}` : ""}
+        </span>
+      </div>
+      <div className="relative h-2 rounded-full bg-surface-2" title="Bar: spent. Line: where spend should be by now.">
+        <div className="h-2 rounded-full bg-accent" style={{ width: `${used}%` }} />
+        {expectedPct !== null && <div className="absolute -top-1 h-4 w-0.5 bg-foreground" style={{ left: `${expectedPct}%` }} />}
+      </div>
+      <div className="text-sm text-muted">
+        Spent {fmtMoney(p.spent_to_date, p.currency)} of {fmtMoney(p.planned_budget, p.currency)} ({p.budget_used_pct}%)
+        {p.expected_to_date !== null && ` · expected by now ${fmtMoney(p.expected_to_date, p.currency)}`}
+        {p.pace_ratio !== null && ` · pace ${p.pace_ratio.toFixed(2)}x`}
+        {p.status === "NO_END_DATE" && " · add an End date in Traction Launch to see pacing"}
+      </div>
+      <div className="text-xs text-muted">
+        On pace = within {Math.round((1 - PACE_BAND.low) * 100)}% of an even daily spend. Today is left out until the next sync.
+      </div>
+    </section>
+  );
 }

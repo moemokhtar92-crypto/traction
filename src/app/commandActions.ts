@@ -86,6 +86,7 @@ export async function queueNewLaunchAction(formData: FormData) {
         lifecycleStage: scope === "MEDIA_ONLY" ? "" : str(formData, "lifecycle_stage"),
         audienceOrTrigger: str(formData, "audience"),
         launchDateEpochMs: dateToEpoch(str(formData, "launch_date")),
+        ...(str(formData, "end_date") ? { endDateEpochMs: dateToEpoch(str(formData, "end_date")) } : {}),
         plannedBudget: num(formData, "planned_budget"),
         kpiMetric: str(formData, "kpi_metric"),
         kpiTarget: str(formData, "kpi_target"),

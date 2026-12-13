@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Launch } from "@/lib/launchesData";
 import { fmtMoney } from "@/lib/metrics";
+import { PACING_LABEL, PACING_TONE } from "@/lib/pacing";
 
 /** Scope colors follow Traction Launch: cobalt = media, emerald = CRM, violet = hybrid. */
 export const SCOPE = {
@@ -50,6 +51,11 @@ export function LaunchCard({ l }: { l: Launch }) {
           <span className="text-muted">
             Budget {fmtMoney(l.planned_budget, cur)}
             {live && ` · live spend ${fmtMoney(live.spend, cur)}`}
+          </span>
+        )}
+        {l.pacing && (
+          <span className={`rounded-full px-1.5 ${PACING_TONE[l.pacing.status]}`} title={`${l.pacing.budget_used_pct}% of budget spent`}>
+            {PACING_LABEL[l.pacing.status]}
           </span>
         )}
         {l.kpi_metric && (
