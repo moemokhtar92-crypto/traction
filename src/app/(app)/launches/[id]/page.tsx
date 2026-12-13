@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { getLaunchDetail, getLinkOptions } from "@/lib/launchesData";
 import { deleteLaunchAction, linkBriefAdsAction, linkLaunchAction } from "@/app/actions";
+import { queueBriefAction, queueChecklistItemsAction, queueLaunchUpdateAction } from "@/app/commandActions";
 import { fmtMoney, fmtNum, fmtPct, fmtX } from "@/lib/metrics";
 import { Breadcrumbs } from "@/components/ReportView";
 import { CopyButton } from "@/components/CopyButton";
@@ -103,6 +104,12 @@ async function LaunchDetail({
       </div>
 
       {sp.linked && <Banner>Links saved.</Banner>}
+      {sp.queued && (
+        <Banner>
+          Sent to Traction Launch. It applies within a minute while an app is open. <Link href="/launches/outbox" className="underline">Outbox</Link>
+        </Banner>
+      )}
+      {typeof sp.error === "string" && <div className="rounded-lg border border-bad/40 bg-surface px-4 py-3 text-sm text-bad">{sp.error}</div>}
       {sp.brief_linked && <Banner>Ads linked to the brief.</Banner>}
 
       {/* Plan vs actual */}
@@ -174,6 +181,74 @@ async function LaunchDetail({
           )}
         </section>
       </div>
+
+      {/* Send changes to Traction Launch (applied by the apps via the command inbox) */}
+      <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
+        <div>
+          <div className="text-sm font-medium">Send to Traction Launch</div>
+          <p className="text-sm text-muted">Changes are applied in the Launch apps (and Firestore) the next time one is open, then synced back.</p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <form action={queueLaunchUpdateAction} className="space-y-2">
+            <input type="hidden" name="launch_traction_id" value={l.traction_id} />
+            <input type="hidden" name="target_id" value={l.id} />
+            <div className="flex gap-2">
+              <select name="status" defaultValue="" className="flex-1 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm">
+                <option value="">Status: no change</option>
+                {Object.entries(STATUS_LABEL).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <select name="priority" defaultValue="" className="flex-1 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm">
+                <option value="">Priority: no change</option>
+                <option value="FOCUS">Focus</option>
+                <option value="NORMAL">Normal</option>
+                <option value="LATER">Later</option>
+              </select>
+            </div>
+            <button className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm hover:bg-border">Send update</button>
+          </form>
+          <form action={queueChecklistItemsAction} className="space-y-2">
+            <input type="hidden" name="launch_traction_id" value={l.traction_id} />
+            <input type="hidden" name="target_id" value={l.id} />
+            <textarea
+              name="items"
+              rows={3}
+              required
+              placeholder={"Add checklist items, one per line\ne.g. Verify Purchase event deduplication"}
+              className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm outline-none focus:border-muted"
+            />
+            <div className="flex gap-2">
+              <input name="category" placeholder="Category (optional)" maxLength={60} className="flex-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm" />
+              <button className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm hover:bg-border">Add items</button>
+            </div>
+          </form>
+        </div>
+        <details>
+          <summary className="cursor-pointer text-sm text-muted">New creative brief for this launch</summary>
+          <form action={queueBriefAction} className="mt-3 grid gap-2 md:grid-cols-2">
+            <input type="hidden" name="launch_traction_id" value={l.traction_id} />
+            <input type="hidden" name="project_id" value={l.id} />
+            <input name="title" required maxLength={120} placeholder="Brief title" className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm" />
+            <select name="platform" defaultValue="META" className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm">
+              {["META", "TIKTOK", "GOOGLE", "YOUTUBE", "LINKEDIN"].map((p) => (
+                <option key={p} value={p}>
+                  {p.charAt(0) + p.slice(1).toLowerCase()}
+                </option>
+              ))}
+            </select>
+            <input name="format" maxLength={60} placeholder="Format, e.g. Reels 9:16 UGC" className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm" />
+            <input name="angle" maxLength={80} placeholder="Angle, e.g. Social proof" className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm" />
+            <input name="persona" maxLength={200} placeholder="Target persona" className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm md:col-span-2" />
+            <textarea name="hook" maxLength={400} rows={2} placeholder="0-3s hook" className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm md:col-span-2" />
+            <textarea name="body" maxLength={2000} rows={3} placeholder="Body script" className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm md:col-span-2" />
+            <input name="cta" maxLength={120} placeholder="CTA" className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm" />
+            <button className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm hover:bg-border">Send brief</button>
+          </form>
+        </details>
+      </section>
 
       {/* Link to client + campaigns */}
       <section className="space-y-3 rounded-xl border border-border bg-surface p-5">

@@ -46,14 +46,22 @@ async function Launches({ searchParams }: { searchParams: Promise<Record<string,
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Launches</h1>
-          <p className="text-sm text-muted">Plans synced from Traction Launch. Edit plans there; link them to clients and campaigns here.</p>
+          <p className="text-sm text-muted">Plans synced from Traction Launch. Link them to clients and campaigns here, or send new plans and changes to Launch.</p>
         </div>
-        <div className="flex overflow-hidden rounded-lg border border-border text-sm">
-          {(["timeline", "crm"] as const).map((v) => (
-            <Link key={v} href={qs({ view: v === "crm" ? "crm" : "" })} className={`px-3 py-1.5 ${view === v ? "bg-accent text-black" : "bg-surface-2 text-muted"}`}>
-              {v === "timeline" ? "Timeline" : "CRM lifecycle"}
-            </Link>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/launches/outbox" className="rounded-lg border border-border px-3 py-1.5 text-sm text-muted hover:bg-surface">
+            Outbox
+          </Link>
+          <Link href="/launches/new" className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-black">
+            + New plan
+          </Link>
+          <div className="flex overflow-hidden rounded-lg border border-border text-sm">
+            {(["timeline", "crm"] as const).map((v) => (
+              <Link key={v} href={qs({ view: v === "crm" ? "crm" : "" })} className={`px-3 py-1.5 ${view === v ? "bg-accent text-black" : "bg-surface-2 text-muted"}`}>
+                {v === "timeline" ? "Timeline" : "CRM lifecycle"}
+              </Link>
+            ))}
+          </div>
         </div>
       </div>
 
