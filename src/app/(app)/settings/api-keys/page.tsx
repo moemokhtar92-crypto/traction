@@ -26,12 +26,19 @@ export default function ApiKeysPage() {
           {`GET https://traction-sandy.vercel.app/api/v1/me
 Authorization: Bearer trk_live_…`}
         </code>
+        <p className="text-muted">Endpoints (all GET, JSON):</p>
+        <ul className="list-inside list-disc space-y-0.5 font-mono text-xs text-muted">
+          <li>/api/v1/me</li>
+          <li>/api/v1/clients</li>
+          <li>/api/v1/clients/{"{id}"}</li>
+          <li>/api/v1/clients/{"{id}"}/summary</li>
+          <li>/api/v1/clients/{"{id}"}/campaigns</li>
+          <li>/api/v1/clients/{"{id}"}/campaigns/{"{campaignId}"}</li>
+          <li>/api/v1/clients/{"{id}"}/daily</li>
+        </ul>
         <p className="text-muted">
-          Endpoints: <code>/api/v1/clients</code>, <code>/api/v1/clients/{"{id}"}/summary</code>,{" "}
-          <code>/api/v1/clients/{"{id}"}/campaigns</code>, <code>/api/v1/clients/{"{id}"}/daily</code>,{" "}
-          <code>/api/v1/clients/{"{id}"}/campaigns/{"{campaignId}"}/daily</code>. All accept{" "}
-          <code>?range=7d|14d|30d|90d|today|yesterday|this_month|last_month</code> or{" "}
-          <code>?range=custom&amp;from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code>.
+          Ranges: <code>?range=7d|14d|30d|90d|today|yesterday|this_month|last_month</code> or{" "}
+          <code>?range=custom&amp;from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code> (default 30d).
         </p>
       </section>
     </div>

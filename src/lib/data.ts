@@ -1,4 +1,5 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { emptyTotals, kpis, sumInsights, type InsightLike, type Totals } from "@/lib/metrics";
 import type { DateRange } from "@/lib/dateRange";
@@ -95,8 +96,9 @@ export async function getClient(clientId: string) {
  * Everything one report page needs, for any scope:
  * client (campaign table), campaign (ad set table), ad set (ad table).
  */
-export async function getReport(accountIds: string[], scope: Scope, range: DateRange) {
-  const supabase = await createClient();
+export async function getReport(accountIds: string[], scope: Scope, range: DateRange, db?: SupabaseClient) {
+  // db is passed by the public API (service client, already scoped to the key owner's accounts)
+  const supabase = db ?? (await createClient());
   const empty = {
     series: toSeries([], range.since, range.until),
     previousSeries: toSeries([], range.prevSince, range.prevUntil),

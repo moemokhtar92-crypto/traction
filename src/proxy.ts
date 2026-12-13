@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth", "/api/cron"];
+// /api/v1 is authenticated by API key (see src/lib/api/http.ts), not by session cookie
+const PUBLIC_PATHS = ["/login", "/auth", "/api/cron", "/api/v1"];
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */
 export async function proxy(request: NextRequest) {
