@@ -5,9 +5,12 @@ import { hashKey, KEY_PREFIX } from "@/lib/api/keys";
 
 export const API_VERSION = "v1";
 
+/** Public base URL of this Traction deployment, for links in API responses. */
+export const APP_URL = process.env.APP_URL ?? "https://traction-sandy.vercel.app";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
   "Access-Control-Max-Age": "86400",
 };

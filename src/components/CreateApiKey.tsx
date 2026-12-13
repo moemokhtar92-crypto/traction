@@ -47,7 +47,7 @@ export function CreateApiKey() {
       </button>
       <label className="flex w-full items-center gap-2 text-sm text-muted">
         <input type="checkbox" name="launch_write" defaultChecked className="accent-white" />
-        Also allow syncing launch plans (needed for Traction Launch). Unticked = read-only.
+        Also allow syncing Traction Launch data (launches, creative briefs, performance log). Unticked = read-only.
       </label>
       {state.error && <div className="w-full text-sm text-bad">{state.error}</div>}
     </form>

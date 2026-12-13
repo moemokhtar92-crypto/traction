@@ -35,8 +35,9 @@ Authorization: Bearer trk_live_…`}
           <li>/api/v1/clients/{"{id}"}/campaigns</li>
           <li>/api/v1/clients/{"{id}"}/campaigns/{"{campaignId}"}</li>
           <li>/api/v1/clients/{"{id}"}/daily</li>
-          <li>/api/v1/launches</li>
-          <li>/api/v1/launches/{"{externalId}"} (GET, PUT, DELETE)</li>
+          <li>/api/v1/launches · /creative-briefs · /performance-entries (list)</li>
+          <li>/api/v1/{"{collection}"}/{"{firestoreId}"} (GET, PUT, DELETE)</li>
+          <li>/api/v1/{"{collection}"}/batch (POST, up to 500)</li>
         </ul>
         <p className="text-muted">
           Ranges: <code>?range=7d|14d|30d|90d|today|yesterday|this_month|last_month</code> or{" "}
